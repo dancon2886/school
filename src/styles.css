@@ -244,3 +244,66 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--brand); out
 
 /* 목록 오른쪽 버튼이 세로로 찌그러지지 않게 */
 .list-item > .btn { flex-shrink: 0; white-space: nowrap; }
+
+/* ---------- 공지·행사·건의·투표 ---------- */
+textarea { min-height: 96px; resize: vertical; line-height: 1.5; }
+.pre-wrap { white-space: pre-wrap; word-break: break-word; }
+.nowrap { white-space: nowrap; }
+.ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.strong { font-weight: 800; }
+.section-title { margin: 8px 0 0; }
+.field-inline { margin-bottom: 10px; }
+.card-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.two-col { display: grid; gap: 16px; }
+@media (min-width: 900px) { .two-col { grid-template-columns: 1fr 1fr; } }
+
+.list-item-col { flex-direction: column; align-items: stretch; gap: 8px; }
+.row-button {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%;
+  background: none; border: none; padding: 0; text-align: left; font: inherit; color: inherit; cursor: pointer;
+}
+.detail { padding: 10px 12px; background: var(--bg); border-radius: 10px; }
+.detail .btn-row { margin-top: 8px; }
+
+.badge-pin { background: var(--warn-soft); color: #8a6100; }
+.badge-warn { background: var(--danger-soft); color: var(--danger); }
+.badge-status-received { background: var(--warn-soft); color: #8a6100; }
+.badge-status-reviewing { background: var(--brand-soft); color: var(--brand); }
+.badge-status-answered { background: var(--ok-soft); color: #1d6b3a; }
+.badge-status-closed { background: #eceef2; color: var(--muted); }
+.badge-rsvp-attending, .badge-poll-open { background: var(--ok-soft); color: #1d6b3a; }
+.badge-rsvp-maybe, .badge-poll-upcoming { background: var(--warn-soft); color: #8a6100; }
+.badge-rsvp-not_attending, .badge-poll-closed { background: #eceef2; color: var(--muted); }
+
+.answer-box { margin-top: 10px; padding: 10px 12px; border-left: 3px solid var(--brand); background: #fff; border-radius: 8px; }
+.answer-form { margin-top: 12px; }
+
+.event-card.is-past, .card.is-past { opacity: 0.75; }
+.event-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; flex-wrap: wrap; }
+.event-head h3 { margin: 4px 0 8px; }
+.rsvp { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 4px 0 12px; }
+.inline-field { display: inline-flex; align-items: center; gap: 6px; font-size: 0.9rem; color: var(--muted); }
+.attendee-groups { margin-top: 10px; padding: 10px 12px; background: var(--bg); border-radius: 10px; }
+.attendee-groups p { margin: 2px 0 8px; }
+
+.segmented { display: inline-flex; background: #e9edf4; padding: 3px; border-radius: 10px; gap: 2px; }
+.segmented button {
+  min-height: 40px; min-width: 64px; padding: 0 14px; border: none; border-radius: 8px; background: transparent;
+  font: inherit; font-weight: 700; color: var(--muted); cursor: pointer;
+}
+.segmented button.active { background: var(--brand); color: #fff; }
+.segmented button:disabled { opacity: 0.6; }
+
+.poll-options { display: flex; flex-direction: column; gap: 8px; margin: 8px 0 12px; }
+.poll-option {
+  display: flex; align-items: center; gap: 10px; padding: 10px 12px; min-height: 48px;
+  border: 1px solid var(--line); border-radius: 10px; cursor: pointer; background: #fff;
+}
+.poll-option.selected { border-color: var(--brand); background: var(--brand-soft); }
+.poll-option input { width: 20px; min-height: 20px; height: 20px; flex-shrink: 0; }
+.poll-results { display: flex; flex-direction: column; gap: 10px; margin: 8px 0 12px; }
+.poll-result-label { display: flex; justify-content: space-between; gap: 8px; font-size: 0.95rem; margin-bottom: 4px; }
+.poll-result.mine .poll-result-label > span:first-child { font-weight: 700; color: var(--brand); }
+.bar { height: 10px; background: #e9edf4; border-radius: 999px; overflow: hidden; }
+.bar-fill { height: 100%; background: var(--brand); border-radius: 999px; transition: width 0.3s; }
+.option-row { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; }

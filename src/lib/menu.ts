@@ -30,34 +30,10 @@ export const MENU: MenuItem[] = [
       actions: [{ label: 'CSV 업로드', requires: 'admin' }, { label: '거래 등록', requires: 'admin' }],
     },
   },
-  {
-    path: '/events', label: '모임·행사', icon: '📅',
-    comingSoon: {
-      description: '모임 일정 등록, 참석 신청, 참가비 정산을 관리합니다.',
-      phase: '3단계',
-      actions: [{ label: '행사 등록', requires: 'admin' }],
-    },
-  },
-  {
-    path: '/notices', label: '공지', icon: '📢',
-    comingSoon: {
-      description: '동창회 공지사항을 등록하고 중요 공지를 상단에 고정합니다.',
-      phase: '3단계',
-      actions: [{ label: '공지 작성', requires: 'admin' }],
-    },
-  },
-  {
-    path: '/suggestions', label: '건의', icon: '💬',
-    comingSoon: { description: '회원 누구나 건의를 남기고 운영진이 답변합니다.', phase: '3단계' },
-  },
-  {
-    path: '/polls', label: '투표', icon: '🗳️',
-    comingSoon: {
-      description: '익명·기명 투표를 만들고 결과를 집계합니다.',
-      phase: '3단계',
-      actions: [{ label: '투표 만들기', requires: 'admin' }],
-    },
-  },
+  { path: '/events', label: '모임·행사', icon: '📅' },
+  { path: '/notices', label: '공지', icon: '📢' },
+  { path: '/suggestions', label: '건의', icon: '💬' },
+  { path: '/polls', label: '투표', icon: '🗳️' },
   {
     path: '/condolences', label: '경조사', icon: '🎗️',
     comingSoon: {

@@ -4,7 +4,8 @@ import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
 import { MENU } from '../lib/menu'
 import { hasPermission, ROLE_DESCRIPTION } from '../lib/roles'
-import { formatDateTime, formatWon } from '../lib/format'
+import { formatDate, formatDateTime, formatWon } from '../lib/format'
+import { formatEventTime } from '../lib/datetime'
 import type { NotificationRow } from '../lib/types'
 import { RoleBadge } from '../components/RoleBadge'
 
@@ -13,6 +14,8 @@ export function DashboardPage() {
   const [unpaid, setUnpaid] = useState<number | null>(null)
   const [pendingCount, setPendingCount] = useState<number | null>(null)
   const [notifications, setNotifications] = useState<NotificationRow[]>([])
+  const [notices, setNotices] = useState<{ id: string; title: string; is_pinned: boolean; published_at: string }[]>([])
+  const [events, setEvents] = useState<{ id: string; title: string; starts_at: string; location: string | null }[]>([])
   const isAdmin = hasPermission(role, 'admin')
 
   useEffect(() => {
@@ -33,6 +36,24 @@ export function DashboardPage() {
       .order('created_at', { ascending: false })
       .limit(5)
       .then(({ data }) => setNotifications((data as NotificationRow[]) ?? []))
+
+    supabase
+      .from('notices')
+      .select('id, title, is_pinned, published_at')
+      .is('deleted_at', null)
+      .order('is_pinned', { ascending: false })
+      .order('published_at', { ascending: false })
+      .limit(3)
+      .then(({ data }) => setNotices(data ?? []))
+
+    supabase
+      .from('events')
+      .select('id, title, starts_at, location')
+      .is('deleted_at', null)
+      .gte('starts_at', new Date(Date.now() - 6 * 3600_000).toISOString())
+      .order('starts_at', { ascending: true })
+      .limit(3)
+      .then(({ data }) => setEvents(data ?? []))
 
     if (isAdmin) {
       supabase
@@ -73,6 +94,35 @@ export function DashboardPage() {
             <span className="stat-value">{pendingCount === null ? '…' : `${pendingCount}명`}</span>
           </Link>
         )}
+      </div>
+
+      <div className="two-col">
+        <section className="card">
+          <div className="card-head"><h3>공지</h3><Link to="/notices" className="small">전체 보기</Link></div>
+          {notices.length === 0 ? <p className="muted">등록된 공지가 없습니다.</p> : (
+            <ul className="list">
+              {notices.map((n) => (
+                <li key={n.id} className="list-item">
+                  <Link to="/notices" className="ellipsis">{n.is_pinned && '📌 '}{n.title}</Link>
+                  <span className="muted small nowrap">{formatDate(n.published_at)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+        <section className="card">
+          <div className="card-head"><h3>다가오는 행사</h3><Link to="/events" className="small">전체 보기</Link></div>
+          {events.length === 0 ? <p className="muted">예정된 행사가 없습니다.</p> : (
+            <ul className="list">
+              {events.map((e) => (
+                <li key={e.id} className="list-item">
+                  <Link to="/events" className="ellipsis"><b>{e.title}</b></Link>
+                  <span className="muted small nowrap">{formatEventTime(e.starts_at)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
       </div>
 
       <section className="card">

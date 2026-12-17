@@ -14,6 +14,10 @@ import { AdminSettingsPage } from './pages/AdminSettingsPage'
 import { MyPage } from './pages/MyPage'
 import { MenuPage } from './pages/MenuPage'
 import { ComingSoonPage } from './pages/ComingSoonPage'
+import { NoticesPage } from './pages/NoticesPage'
+import { EventsPage } from './pages/EventsPage'
+import { SuggestionsPage } from './pages/SuggestionsPage'
+import { PollsPage } from './pages/PollsPage'
 
 function FullScreenLoading() {
   return (
@@ -59,6 +63,10 @@ function AppRoutes() {
           <Route path="/admin" element={<AdminSettingsPage />} />
           <Route path="/me" element={<MyPage />} />
           <Route path="/menu" element={<MenuPage />} />
+          <Route path="/notices" element={<NoticesPage />} />
+          <Route path="/events" element={<EventsPage />} />
+          <Route path="/suggestions" element={<SuggestionsPage />} />
+          <Route path="/polls" element={<PollsPage />} />
           {MENU.filter((m) => m.comingSoon).map((m) => (
             <Route key={m.path} path={m.path} element={<ComingSoonPage item={m} />} />
           ))}
