@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
-import { hasPermission } from '../lib/roles'
+import { hasPermission, ROLE_LABEL } from '../lib/roles'
+import { downloadCsv } from '../lib/csv'
 import { errorMessage } from '../lib/format'
 import type { DirectoryEntry } from '../lib/types'
 import { AdminButton } from '../components/AdminButton'
@@ -50,6 +51,11 @@ export function MembersPage() {
           onChange={(e) => setQ(e.target.value)}
         />
         <AdminButton onClick={() => setShowForm((v) => !v)}>회원 직접 등록</AdminButton>
+        <AdminButton requires="staff" variant="secondary" className="btn-sm" disabled={rows.length === 0} onClick={() =>
+          downloadCsv(`회원명부_${new Date().toISOString().slice(0, 10)}.csv`,
+            ['이름', '기수', '반', '직장', '직책', '전화', '이메일', '역할'],
+            filtered.map((r) => [r.name, r.cohort, r.class_name, r.company, r.job_title, r.phone, r.email, ROLE_LABEL[r.role]]))
+        }>📥 명부 엑셀</AdminButton>
       </div>
 
       {showForm && <OfflineMemberForm onDone={() => { setShowForm(false); void load() }} />}

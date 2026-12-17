@@ -14,6 +14,9 @@ export function downloadCsv(fileName: string, header: string[], rows: (string | 
   a.download = fileName
   document.body.appendChild(a)
   a.click()
-  a.remove()
-  setTimeout(() => URL.revokeObjectURL(url), 1000)
+  // 바로 지우면 일부 브라우저가 파일 이름을 잃는다
+  setTimeout(() => {
+    a.remove()
+    URL.revokeObjectURL(url)
+  }, 1500)
 }

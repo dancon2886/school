@@ -13,6 +13,7 @@ import {
 import { AdminButton } from '../components/AdminButton'
 import { DuesRules } from '../components/DuesRules'
 import { YearPicker } from '../components/YearPicker'
+import { downloadCsv } from '../lib/csv'
 
 const ASSESSMENT_COLS = 'id, member_id, dues_type_id, fiscal_year, period_label, amount, paid_amount, status, due_date, waived_reason, note'
 
@@ -106,6 +107,24 @@ function DuesStatus() {
     return rows.sort((a, b) => (b.due > 0 ? 1 : 0) - (a.due > 0 ? 1 : 0) || a.name.localeCompare(b.name, 'ko'))
   }, [all, names, onlyUnpaid, q, inView, sorter])
 
+  /** 납부 현황 엑셀: 회원 한 줄에 월회비 1~12월 + 다른 회비, 남은 금액 */
+  function exportStatus() {
+    const monthly = types.filter((t) => cycleOf(t) === 'monthly' && all.some((a) => a.dues_type_id === t.id))
+    const others = types.filter((t) => cycleOf(t) !== 'monthly' && all.some((a) => a.dues_type_id === t.id))
+    const cell = (a?: Assessment) => !a ? '' : a.status === 'paid' ? '완납' : a.status === 'waived' ? '면제' : a.status === 'partial' ? `일부 ${a.paid_amount}` : '미납'
+    const header = ['이름',
+      ...monthly.flatMap((t) => Array.from({ length: 12 }, (_, i) => `${t.name} ${i + 1}월`)),
+      ...others.map((t) => t.name), '납부 합계', '남은 금액']
+    const rows = byMember.map((r) => [
+      r.name,
+      ...monthly.flatMap((t) => Array.from({ length: 12 }, (_, i) => cell(r.list.find((a) => a.dues_type_id === t.id && Number(a.period_label) === i + 1)))),
+      ...others.map((t) => cell(r.list.find((a) => a.dues_type_id === t.id))),
+      r.list.reduce((s, a) => s + Math.min(a.paid_amount, a.amount), 0),
+      r.list.reduce((s, a) => s + remaining(a), 0),
+    ])
+    downloadCsv(`${year}년_회비_납부현황.csv`, header, rows)
+  }
+
   const mineSorted = [...mine].sort(sorter)
   const myThisYear = mineSorted.filter((a) => a.fiscal_year === year)
   const myPast = mineSorted.filter((a) => a.fiscal_year < year)
@@ -194,6 +213,8 @@ function DuesStatus() {
               <div className="toolbar">
                 <input className="search" type="search" placeholder="이름 검색" value={q} onChange={(e) => setQ(e.target.value)} />
                 <label className="checkbox"><input type="checkbox" checked={onlyUnpaid} onChange={(e) => setOnlyUnpaid(e.target.checked)} /><span>미납자만</span></label>
+                <span className="toolbar-spacer" />
+                <button type="button" className="btn btn-ghost btn-sm" onClick={exportStatus}>📥 엑셀</button>
               </div>
               <ul className="list">
                 {byMember.map((r) => {
