@@ -9,6 +9,7 @@ import { formatEventTime } from '../lib/datetime'
 import type { NotificationRow } from '../lib/types'
 import { RoleBadge } from '../components/RoleBadge'
 import { useMenuSettings } from '../lib/menuSettings'
+import { currentMonth, currentYear, type DuesType } from '../lib/dues'
 
 export function DashboardPage() {
   const { member, role } = useAuth()
@@ -19,6 +20,7 @@ export function DashboardPage() {
   const [notices, setNotices] = useState<{ id: string; title: string; is_pinned: boolean; published_at: string }[]>([])
   const [events, setEvents] = useState<{ id: string; title: string; starts_at: string; location: string | null }[]>([])
   const isAdmin = hasPermission(role, 'admin')
+  const [duesTodo, setDuesTodo] = useState<string[]>([])
 
   useEffect(() => {
     if (!member) return
@@ -64,6 +66,7 @@ export function DashboardPage() {
         .eq('status', 'pending')
         .is('deleted_at', null)
         .then(({ count }) => setPendingCount(count ?? 0))
+      void checkMonthlyDues().then(setDuesTodo)
     }
   }, [member, isAdmin])
 
@@ -84,6 +87,13 @@ export function DashboardPage() {
           {role && <p className="muted small">{ROLE_DESCRIPTION[role]}</p>}
         </div>
       </section>
+
+      {isAdmin && duesTodo.length > 0 && (
+        <Link to="/admin?tab=dues" className="alert alert-warn todo-banner">
+          {duesTodo.map((t) => <span key={t}>📌 {t}</span>)}
+          <b>회비 규칙으로 가기 →</b>
+        </Link>
+      )}
 
       <div className="stat-grid">
         <Link to="/dues" className="card stat">
@@ -148,7 +158,7 @@ export function DashboardPage() {
             {notifications.map((n) => (
               <li key={n.id} className={`list-item ${n.read_at ? 'is-read' : ''}`}>
                 <div>
-                  <b>{n.title}</b>
+                  {n.link ? <Link to={n.link} onClick={() => !n.read_at && markRead(n.id)}><b>{n.title}</b></Link> : <b>{n.title}</b>}
                   {n.body && <p className="small">{n.body}</p>}
                   <span className="muted small">{formatDateTime(n.created_at)}</span>
                 </div>
@@ -175,4 +185,25 @@ export function DashboardPage() {
       </section>
     </div>
   )
+}
+
+/** 관리자 할 일: 이번 달 월회비 금액이 없거나 아직 부과하지 않았으면 알려준다 */
+async function checkMonthlyDues(): Promise<string[]> {
+  const y = currentYear()
+  const m = currentMonth()
+  const label = String(m).padStart(2, '0')
+  const { data: types } = await supabase.from('dues_types').select('*').is('deleted_at', null).eq('is_active', true)
+  const monthly = ((types ?? []) as DuesType[]).filter((t) => t.billing_cycle === 'monthly')
+  const todo: string[] = []
+  for (const t of monthly) {
+    const [{ count: policies }, { count: assessed }] = await Promise.all([
+      supabase.from('dues_policies').select('id', { count: 'exact', head: true })
+        .eq('dues_type_id', t.id).eq('fiscal_year', y).is('superseded_at', null).is('deleted_at', null),
+      supabase.from('dues_assessments').select('id', { count: 'exact', head: true })
+        .eq('dues_type_id', t.id).eq('fiscal_year', y).eq('period_label', label).is('deleted_at', null),
+    ])
+    if (!policies) todo.push(`${y}년 ${t.name}: 금액이 아직 정해지지 않았습니다.`)
+    else if (!assessed) todo.push(`${m}월 ${t.name}: 아직 회원에게 부과하지 않았습니다.`)
+  }
+  return todo
 }

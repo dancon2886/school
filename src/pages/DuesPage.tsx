@@ -184,6 +184,9 @@ function DuesStatus() {
                 })}
               </div>
             )}
+            {viewList.some((a) => a.status === 'unpaid' || a.status === 'partial') && (
+              <ReminderButton year={year} month={month} unpaidMembers={new Set(viewList.filter((a) => a.status === 'unpaid' || a.status === 'partial').map((a) => a.member_id)).size} />
+            )}
           </section>
 
           {viewList.length > 0 && (
@@ -225,6 +228,35 @@ function DuesStatus() {
         <p className="muted small">🔒 다른 회원의 납부 현황은 운영진 설정에 따라 운영진에게만 공개됩니다.</p>
       )}
     </>
+  )
+}
+
+/** 미납 회원에게 앱 알림 보내기(서버가 12시간 안 재발송을 막는다) */
+function ReminderButton({ year, month, unpaidMembers }: { year: number; month: number; unpaidMembers: number }) {
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
+  async function send() {
+    const what = month ? `${year}년 ${month}월 월회비` : `${year}년 회비`
+    if (!confirm(`${what} 미납 회원 ${unpaidMembers}명에게 앱 알림을 보낼까요?\n(같은 회원에게는 12시간 안에 다시 보내지 않습니다)`)) return
+    setBusy(true)
+    setMsg(null)
+    const { data, error } = await supabase.rpc('send_dues_reminders', { p_year: year, p_month: month || null })
+    setBusy(false)
+    if (error) {
+      return setMsg({ ok: false, text: /send_dues_reminders/.test(error.message)
+        ? '이 기능을 쓰려면 Supabase 에 업데이트 SQL(20261220000100_monthly_dues_and_reports.sql)을 실행해야 합니다.'
+        : errorMessage(error) })
+    }
+    const r = data as { sent: number; skipped: number }
+    setMsg({ ok: true, text: `${r.sent}명에게 알림을 보냈습니다.${r.skipped ? ` (${r.skipped}명은 12시간 안에 이미 받아서 건너뜀)` : ''}` })
+  }
+  return (
+    <div className="reminder-row">
+      <AdminButton variant="secondary" className="btn-sm" onClick={send} disabled={busy}>
+        🔔 {busy ? '보내는 중…' : `미납 ${unpaidMembers}명에게 알림 보내기`}
+      </AdminButton>
+      {msg && <span className={`small ${msg.ok ? 'text-ok' : 'text-danger'}`} role="status">{msg.text}</span>}
+    </div>
   )
 }
 

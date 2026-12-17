@@ -7,6 +7,7 @@ import { nameOf, useMemberNames } from '../lib/useMemberNames'
 import { currentMonth, currentYear } from '../lib/dues'
 import { AdminButton } from '../components/AdminButton'
 import { YearPicker } from '../components/YearPicker'
+import { downloadCsv } from '../lib/csv'
 
 interface Summary {
   year: number
@@ -68,7 +69,12 @@ export function ReportsPage() {
 
   return (
     <div className="page">
-      <div className="toolbar"><YearPicker year={year} onChange={setYear} /></div>
+      <div className="toolbar">
+        <YearPicker year={year} onChange={setYear} />
+        <span className="toolbar-spacer" />
+        {sum && <ExportButtons year={year} sum={sum} />}
+      </div>
+      <h2 className="print-only">{year}년 동창회 수입·지출 보고</h2>
       {error && <div className="alert alert-error">{error}</div>}
       {loading && !sum ? <p className="muted">불러오는 중…</p> : sum && (
         <>
@@ -88,6 +94,46 @@ export function ReportsPage() {
       )}
       <FiscalPeriods year={year} onChanged={load} />
     </div>
+  )
+}
+
+// ---------------------------------------------------------------------
+// 인쇄(PDF 저장) · 엑셀(CSV) 내려받기 — 총회 자료용
+// ---------------------------------------------------------------------
+function ExportButtons({ year, sum }: { year: number; sum: Summary }) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  async function exportTransactions() {
+    setBusy(true)
+    setError(null)
+    const { data, error } = await supabase.rpc('get_transactions_public', { p_from: `${year}-01-01`, p_to: `${year}-12-31` })
+    setBusy(false)
+    if (error) return setError(errorMessage(error))
+    const rows = ((data ?? []) as { occurred_at: string; direction: string; amount: number; counterparty_name: string | null; category: string | null; description: string | null; balance_after: number | null }[])
+      .sort((a, b) => a.occurred_at.localeCompare(b.occurred_at))
+      .map((t) => [formatDateTime(t.occurred_at), t.direction === 'income' ? '수입' : '지출', t.direction === 'income' ? t.amount : '', t.direction === 'expense' ? t.amount : '', t.counterparty_name, t.category, t.description, t.balance_after])
+    downloadCsv(`${year}년_거래내역.csv`, ['일시', '구분', '수입', '지출', '거래처·입금자', '분류', '메모', '거래후잔액'], rows)
+  }
+
+  function exportSummary() {
+    const rows: (string | number)[][] = [
+      ['합계', '수입', sum.income], ['합계', '지출', sum.expense], ['합계', '수입-지출', sum.income - sum.expense],
+      ...(sum.balance === null ? [] : [['합계', '통장 잔액', sum.balance]]),
+      ...sum.months.flatMap((m) => [[`${m.month}월`, '수입', m.income], [`${m.month}월`, '지출', m.expense]]),
+      ...sum.categories.map((c) => [`분류(${c.direction === 'income' ? '수입' : '지출'})`, c.category, c.amount]),
+      ...sum.dues.map((d) => [`회비 ${d.name}${d.billing_cycle === 'monthly' && d.period_label ? ` ${Number(d.period_label)}월` : ''}`, `완납 ${d.paid}/${d.assessed}명`, `${d.paid_total}/${d.amount_total}`]),
+    ]
+    downloadCsv(`${year}년_결산요약.csv`, ['항목', '구분', '금액'], rows)
+  }
+
+  return (
+    <span className="export-buttons no-print">
+      <button type="button" className="btn btn-ghost btn-sm" onClick={() => window.print()}>🖨️ 인쇄·PDF</button>
+      <button type="button" className="btn btn-ghost btn-sm" onClick={exportSummary}>📥 요약 엑셀</button>
+      <button type="button" className="btn btn-ghost btn-sm" onClick={exportTransactions} disabled={busy}>📥 {busy ? '준비 중…' : '거래내역 엑셀'}</button>
+      {error && <span className="small text-danger">{error}</span>}
+    </span>
   )
 }
 

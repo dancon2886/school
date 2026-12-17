@@ -243,4 +243,66 @@ grant execute on function public.revise_dues_policy(uuid, int, bigint, date, tex
 grant execute on function public.generate_dues_assessments(uuid, int, text, uuid[], int[]) to authenticated;
 grant execute on function public.get_finance_summary(int) to authenticated;
 
+-- ---------------------------------------------------------------------
+-- 미납 회비 알림: 관리자가 누르면 미납 회원에게 앱 알림을 보낸다
+--   p_month 가 있으면 그 달 월회비만, 없으면 그 해 미납 전체
+--   같은 회원에게 12시간 안에 다시 보내지 않는다(연속 클릭·중복 방지)
+-- ---------------------------------------------------------------------
+drop function if exists public.send_dues_reminders(int, int);
+create function public.send_dues_reminders(p_year int, p_month int default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  r record;
+  v_sent int := 0;
+  v_skipped int := 0;
+  v_title text;
+begin
+  if not public.is_admin() then
+    raise exception '관리자만 미납 알림을 보낼 수 있습니다.' using errcode = '42501';
+  end if;
+  if p_month is not null and (p_month < 1 or p_month > 12) then
+    raise exception '월은 1~12 사이여야 합니다.' using errcode = '22023';
+  end if;
+  v_title := '회비 미납 안내 (' || p_year || '년' || coalesce(' ' || p_month || '월', '') || ')';
+
+  for r in
+    select a.member_id,
+           count(*) as cnt,
+           sum(a.amount - a.paid_amount) as due,
+           min(case when dt.billing_cycle = 'monthly' and a.period_label ~ '^[0-9]{2}$'
+                    then ltrim(a.period_label, '0') || '월 ' || dt.name else dt.name end) as sample
+      from public.dues_assessments a
+      join public.dues_types dt on dt.id = a.dues_type_id
+      join public.members m on m.id = a.member_id
+     where a.deleted_at is null
+       and a.fiscal_year = p_year
+       and a.status in ('unpaid', 'partial')
+       and m.status = 'approved' and m.deleted_at is null
+       and (p_month is null
+            or (dt.billing_cycle = 'monthly' and a.period_label = lpad(p_month::text, 2, '0')))
+     group by a.member_id
+  loop
+    if exists (select 1 from public.notifications n
+                where n.member_id = r.member_id and n.link = '/dues'
+                  and n.title like '회비 미납 안내%' and n.created_at > now() - interval '12 hours') then
+      v_skipped := v_skipped + 1;
+      continue;
+    end if;
+    insert into public.notifications (member_id, title, body, link)
+    values (r.member_id, v_title,
+            case when r.cnt > 1 then r.sample || ' 등 ' || r.cnt || '건, ' else r.sample || ', ' end
+              || to_char(r.due, 'FM999,999,999,990') || '원이 아직 납부되지 않았습니다. 이미 내셨다면 총무에게 알려 주세요.',
+            '/dues');
+    v_sent := v_sent + 1;
+  end loop;
+  return jsonb_build_object('sent', v_sent, 'skipped', v_skipped);
+end
+$$;
+revoke execute on function public.send_dues_reminders(int, int) from public, anon;
+grant execute on function public.send_dues_reminders(int, int) to authenticated;
+
 select '월회비·통계 기능 설치 완료' as result;

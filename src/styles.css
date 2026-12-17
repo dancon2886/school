@@ -463,3 +463,20 @@ i.ms-cell { width: 14px; min-height: 14px; vertical-align: -2px; }
 .badge-period-closed { background: var(--ok-soft); color: #1d6b3a; }
 .stat-value.money { font-size: 1.2rem; font-variant-numeric: tabular-nums; word-break: keep-all; }
 .my-monthly:last-child { border-bottom: 0; margin-bottom: 0; }
+.reminder-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+.text-ok { color: #1d6b3a; }
+.text-danger { color: var(--danger); }
+.todo-banner { display: flex; flex-direction: column; gap: 4px; color: #7a5600; border: 1px solid #f0d27a; }
+.todo-banner b { color: var(--brand-dark); }
+.toolbar-spacer { flex: 1; }
+.export-buttons { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.print-only { display: none; }
+@media print {
+  .sidebar, .bottom-tabs, .topbar, .no-print, .btn, .lock-badge, .viz details, .year-picker { display: none !important; }
+  .print-only { display: block; }
+  .app-shell, .main-col, .content { display: block !important; padding: 0 !important; margin: 0 !important; }
+  body, :root { background: #fff; }
+  .card { box-shadow: none; border: 1px solid #ccc; break-inside: avoid; }
+  .viz { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .bar, .bar-fill, .rate-fill, .badge, .ms-cell { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}

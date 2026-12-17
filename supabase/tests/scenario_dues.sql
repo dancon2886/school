@@ -94,4 +94,11 @@ select pg_temp.login('bob@x.com');
 update menu_settings set visibility='all' where menu_key='reports';
 select pg_temp.login('frank@x.com');
 select pg_temp.check((get_finance_summary(2027)->>'expense')::bigint = 30000, 'member reads summary when all');
+-- 미납 알림
+select pg_temp.expect_error($$select send_dues_reminders(2027, 3)$$, 'member cannot send reminders');
+select pg_temp.login('bob@x.com');
+select pg_temp.check((send_dues_reminders(2027, 3)->>'sent')::int = (select count(distinct member_id)::int from dues_assessments a where fiscal_year=2027 and period_label='03' and status in ('unpaid','partial')), 'reminders sent to unpaid');
+select pg_temp.check((send_dues_reminders(2027, 3)->>'sent')::int = 0, 'reminder not repeated within 12h');
+select pg_temp.check((select count(*) from notifications where title like '회비 미납 안내%' and body like '3월 월회비, 10,000원%') > 0, 'reminder body text');
+select pg_temp.expect_error($$select send_dues_reminders(2027, 0)$$, 'reminder invalid month');
 select '회비 시나리오 통과';
