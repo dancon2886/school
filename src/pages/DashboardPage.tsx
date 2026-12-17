@@ -8,9 +8,11 @@ import { formatDate, formatDateTime, formatWon } from '../lib/format'
 import { formatEventTime } from '../lib/datetime'
 import type { NotificationRow } from '../lib/types'
 import { RoleBadge } from '../components/RoleBadge'
+import { useMenuSettings } from '../lib/menuSettings'
 
 export function DashboardPage() {
   const { member, role } = useAuth()
+  const { isLocked } = useMenuSettings()
   const [unpaid, setUnpaid] = useState<number | null>(null)
   const [pendingCount, setPendingCount] = useState<number | null>(null)
   const [notifications, setNotifications] = useState<NotificationRow[]>([])
@@ -154,7 +156,7 @@ export function DashboardPage() {
             <Link key={m.path} to={m.path} className="menu-tile">
               <span className="menu-tile-icon" aria-hidden>{m.icon}</span>
               <span>{m.label}</span>
-              {m.comingSoon && <span className="soon-dot">준비 중</span>}
+              {m.comingSoon ? <span className="soon-dot">준비 중</span> : isLocked(m.key) && <span className="soon-dot lock-dot">🔒</span>}
             </Link>
           ))}
         </div>

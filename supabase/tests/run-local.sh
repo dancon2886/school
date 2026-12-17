@@ -11,3 +11,4 @@ $P -d "$DB" -f supabase/tests/stub.sql >/dev/null
 ( echo 'begin;'; cat supabase/migrations/*.sql; echo 'commit;' ) | $P -d "$DB" 2>&1 | grep -v NOTICE || true
 $P -d "$DB" -t -A -f supabase/tests/scenario.sql 2>&1 | grep -E 'OK|FAIL|ERROR|통과'
 $P -d "$DB" -t -A -f supabase/tests/scenario_phase1b.sql 2>&1 | grep -E 'OK|FAIL|ERROR|통과'
+$P -d "$DB" -t -A -f supabase/tests/scenario_visibility.sql 2>&1 | grep -E 'OK|FAIL|ERROR|통과'

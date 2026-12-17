@@ -6,6 +6,7 @@ import { errorMessage } from '../lib/format'
 import type { DirectoryEntry } from '../lib/types'
 import { AdminButton } from '../components/AdminButton'
 import { RoleBadge } from '../components/RoleBadge'
+import { useMenuSettings } from '../lib/menuSettings'
 
 export function MembersPage() {
   const { role } = useAuth()
@@ -15,6 +16,7 @@ export function MembersPage() {
   const [q, setQ] = useState('')
   const [showForm, setShowForm] = useState(false)
   const isStaff = hasPermission(role, 'staff')
+  const { canView } = useMenuSettings()
 
   async function load() {
     setLoading(true)
@@ -53,7 +55,11 @@ export function MembersPage() {
       {showForm && <OfflineMemberForm onDone={() => { setShowForm(false); void load() }} />}
 
       {!isStaff && (
-        <p className="muted small">개인정보 보호를 위해 다른 회원의 연락처는 운영진에게만 보입니다.</p>
+        <p className="muted small">
+          {canView('members')
+            ? '개인정보 보호를 위해 다른 회원의 연락처는 운영진에게만 보입니다.'
+            : '🔒 회원 명부는 운영진 설정에 따라 운영진에게만 공개되어 있어 본인 정보만 보입니다.'}
+        </p>
       )}
       {error && <div className="alert alert-error">{error}</div>}
 

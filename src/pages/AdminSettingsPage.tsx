@@ -5,8 +5,9 @@ import { hasPermission, ROLE_DESCRIPTION, ROLE_LABEL } from '../lib/roles'
 import { errorMessage, formatDateTime } from '../lib/format'
 import type { AppRole, Member } from '../lib/types'
 import { AdminButton } from '../components/AdminButton'
+import { useMenuSettings, VISIBILITY_CONFIG, visibilityLabel, type MenuKey, type Visibility } from '../lib/menuSettings'
 
-type Tab = 'approval' | 'roles'
+type Tab = 'approval' | 'roles' | 'visibility'
 
 export function AdminSettingsPage() {
   const { role } = useAuth()
@@ -27,8 +28,11 @@ export function AdminSettingsPage() {
         <button type="button" role="tab" aria-selected={tab === 'roles'} className={tab === 'roles' ? 'active' : ''} onClick={() => setTab('roles')}>
           역할 관리
         </button>
+        <button type="button" role="tab" aria-selected={tab === 'visibility'} className={tab === 'visibility' ? 'active' : ''} onClick={() => setTab('visibility')}>
+          메뉴 공개 범위
+        </button>
       </div>
-      {tab === 'approval' ? <ApprovalTab /> : <RolesTab />}
+      {tab === 'approval' ? <ApprovalTab /> : tab === 'roles' ? <RolesTab /> : <VisibilityTab />}
     </div>
   )
 }
@@ -240,6 +244,70 @@ function RolesTab() {
             })}
           </ul>
         )}
+      </section>
+    </>
+  )
+}
+
+function VisibilityTab() {
+  const { role } = useAuth()
+  const { settings, missing, reload } = useMenuSettings()
+  const canEdit = hasPermission(role, 'admin')
+  const [busyKey, setBusyKey] = useState<MenuKey | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [info, setInfo] = useState<string | null>(null)
+
+  async function change(key: MenuKey, label: string, v: Visibility) {
+    setBusyKey(key)
+    setError(null)
+    setInfo(null)
+    const { error } = await supabase.from('menu_settings').update({ visibility: v }).eq('menu_key', key)
+    setBusyKey(null)
+    if (error) return setError(errorMessage(error))
+    await reload()
+    setInfo(`${label}: 이제 ${visibilityLabel(v)}에게 공개됩니다.`)
+  }
+
+  if (missing) {
+    return (
+      <div className="alert alert-warn">
+        메뉴 공개 범위 기능을 쓰려면 Supabase 에 업데이트 SQL(20261218000100_menu_visibility.sql)을 한 번 실행해야 합니다.
+        README 의 「업데이트 SQL 적용」을 참고하세요.
+      </div>
+    )
+  }
+
+  return (
+    <>
+      <section className="card">
+        <h3>메뉴별 공개 범위</h3>
+        <p className="muted small">
+          메뉴 자체는 모든 회원에게 보이지만, 내용은 여기서 고른 사람에게만 열립니다. 차단은 서버(DB 규칙)에서 이루어집니다.
+          관리자(최고관리자·일반관리자)는 항상 모든 내용을 봅니다.
+        </p>
+        {!canEdit && <p className="muted small">🔒 변경은 관리자만 할 수 있습니다.</p>}
+      </section>
+      {error && <div className="alert alert-error">{error}</div>}
+      {info && <div className="alert alert-info">{info}</div>}
+      <section className="card">
+        <ul className="list">
+          {VISIBILITY_CONFIG.map((c) => (
+            <li key={c.key} className="list-item list-item-col">
+              <div>
+                <b>{c.label}</b>
+                <div className="muted small">{c.description}</div>
+              </div>
+              <select
+                aria-label={`${c.label} 공개 범위`}
+                value={settings[c.key]}
+                disabled={!canEdit || busyKey === c.key}
+                onChange={(e) => change(c.key, c.label, e.target.value as Visibility)}
+              >
+                {c.options.map((o) => <option key={o} value={o}>{visibilityLabel(o, c.authorAlwaysSees)}</option>)}
+              </select>
+            </li>
+          ))}
+        </ul>
       </section>
     </>
   )

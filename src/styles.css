@@ -307,3 +307,57 @@ textarea { min-height: 96px; resize: vertical; line-height: 1.5; }
 .bar { height: 10px; background: #e9edf4; border-radius: 999px; overflow: hidden; }
 .bar-fill { height: 100%; background: var(--brand); border-radius: 999px; transition: width 0.3s; }
 .option-row { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; }
+
+/* ---------- 메뉴 공개 범위 ---------- */
+.tabs button { padding: 0 6px; font-size: 0.92rem; }
+.lock-dot { background: #eef0f4; color: #8a91a1; }
+
+/* ---------- 경조사 ---------- */
+.badge-kind-wedding { background: #ffe3ec; color: #b0204f; }
+.badge-kind-funeral { background: #e4e6eb; color: #3a3f4b; }
+.badge-kind-birth { background: #e2f6ea; color: #1d7a45; }
+.badge-kind-hospital { background: #e3effd; color: #1f5fa8; }
+.badge-kind-other { background: var(--brand-soft); color: var(--brand); }
+
+/* ---------- 사진첩 ---------- */
+.album-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+@media (min-width: 700px) { .album-grid { grid-template-columns: repeat(3, 1fr); } }
+@media (min-width: 1100px) { .album-grid { grid-template-columns: repeat(4, 1fr); } }
+.album-card { padding: 0; overflow: hidden; color: inherit; text-decoration: none; display: flex; flex-direction: column; }
+.album-cover {
+  aspect-ratio: 4 / 3; background: #e9edf4; display: flex; align-items: center; justify-content: center; font-size: 2.4rem;
+}
+.album-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.album-meta { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; }
+.album-meta b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.photo-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+@media (min-width: 700px) { .photo-grid { grid-template-columns: repeat(5, 1fr); gap: 6px; } }
+.photo-tile {
+  position: relative; aspect-ratio: 1; padding: 0; border: none; background: #e9edf4; cursor: pointer;
+  display: flex; align-items: center; justify-content: center; font-size: 1.6rem; overflow: hidden; border-radius: 6px;
+}
+.photo-tile img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.photo-cover-badge {
+  position: absolute; left: 4px; top: 4px; font-size: 0.65rem; font-weight: 700; padding: 1px 6px;
+  border-radius: 999px; background: rgba(0, 0, 0, 0.6); color: #fff;
+}
+
+.lightbox {
+  position: fixed; inset: 0; z-index: 100; background: #000; color: #fff;
+  display: flex; flex-direction: column;
+}
+.lightbox-bar {
+  display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between;
+  padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+}
+.lightbox-bar:first-child { padding-top: calc(10px + env(safe-area-inset-top)); }
+.lightbox-btn { color: #fff; border-color: rgba(255, 255, 255, 0.4); }
+.lightbox-body { flex: 1; position: relative; display: flex; align-items: center; justify-content: center; min-height: 0; }
+.lightbox-body img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.lightbox-nav {
+  position: absolute; top: 50%; transform: translateY(-50%); width: 44px; height: 64px; border: none; border-radius: 10px;
+  background: rgba(255, 255, 255, 0.15); color: #fff; font-size: 2rem; cursor: pointer;
+}
+.lightbox-nav.prev { left: 6px; }
+.lightbox-nav.next { right: 6px; }

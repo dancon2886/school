@@ -18,6 +18,10 @@ import { NoticesPage } from './pages/NoticesPage'
 import { EventsPage } from './pages/EventsPage'
 import { SuggestionsPage } from './pages/SuggestionsPage'
 import { PollsPage } from './pages/PollsPage'
+import { CondolencesPage } from './pages/CondolencesPage'
+import { AlbumsPage } from './pages/AlbumsPage'
+import { MenuSettingsProvider } from './lib/menuSettings'
+import { MenuGate } from './components/MenuGate'
 
 function FullScreenLoading() {
   return (
@@ -57,16 +61,18 @@ function AppRoutes() {
       </Route>
 
       <Route element={<RequireApproved />}>
-        <Route element={<Layout />}>
+        <Route element={<MenuSettingsProvider><Layout /></MenuSettingsProvider>}>
           <Route index element={<DashboardPage />} />
           <Route path="/members" element={<MembersPage />} />
           <Route path="/admin" element={<AdminSettingsPage />} />
           <Route path="/me" element={<MyPage />} />
           <Route path="/menu" element={<MenuPage />} />
-          <Route path="/notices" element={<NoticesPage />} />
-          <Route path="/events" element={<EventsPage />} />
+          <Route path="/notices" element={<MenuGate menuKey="notices"><NoticesPage /></MenuGate>} />
+          <Route path="/events" element={<MenuGate menuKey="events"><EventsPage /></MenuGate>} />
           <Route path="/suggestions" element={<SuggestionsPage />} />
-          <Route path="/polls" element={<PollsPage />} />
+          <Route path="/polls" element={<MenuGate menuKey="polls"><PollsPage /></MenuGate>} />
+          <Route path="/condolences" element={<MenuGate menuKey="condolences"><CondolencesPage /></MenuGate>} />
+          <Route path="/albums/:albumId?" element={<MenuGate menuKey="albums"><AlbumsPage /></MenuGate>} />
           {MENU.filter((m) => m.comingSoon).map((m) => (
             <Route key={m.path} path={m.path} element={<ComingSoonPage item={m} />} />
           ))}

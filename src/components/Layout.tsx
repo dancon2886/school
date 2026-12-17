@@ -3,11 +3,13 @@ import { useAuth } from '../lib/auth'
 import { BOTTOM_TABS, MENU } from '../lib/menu'
 import { APP_NAME } from '../lib/supabase'
 import { RoleBadge } from './RoleBadge'
+import { useMenuSettings } from '../lib/menuSettings'
 
 export function Layout() {
   const { member, role, signOut } = useAuth()
+  const { isLocked } = useMenuSettings()
   const location = useLocation()
-  const current = MENU.find((m) => m.path === location.pathname)
+  const current = MENU.find((m) => m.path === location.pathname || (m.path !== '/' && location.pathname.startsWith(m.path + '/')))
   const title = current?.label ?? (location.pathname === '/me' ? '내 정보' : location.pathname === '/menu' ? '전체 메뉴' : APP_NAME)
 
   return (
@@ -23,7 +25,7 @@ export function Layout() {
             <NavLink key={m.path} to={m.path} end={m.path === '/'} className="side-link">
               <span className="side-icon" aria-hidden>{m.icon}</span>
               {m.label}
-              {m.comingSoon && <span className="soon-dot">준비 중</span>}
+              {m.comingSoon ? <span className="soon-dot">준비 중</span> : isLocked(m.key) && <span className="soon-dot lock-dot">🔒</span>}
             </NavLink>
           ))}
         </nav>
