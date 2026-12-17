@@ -89,13 +89,13 @@ Supabase 키 확인 → DB 설치(SQL 붙여넣기) → 로그인 설정 → Ver
 3. 설정 화면에서:
    - **Framework Preset**: `Vite` (자동 선택됨)
    - **Root Directory**: 그대로 (`./`)
-   - **Environment Variables**(환경변수)를 펼쳐 아래 3개를 추가합니다.
+   - **Environment Variables**(환경변수): **입력하지 않아도 됩니다.** Supabase 주소와 공개용(publishable) 키가 코드(`src/lib/supabase.ts`)에 기본값으로 들어 있습니다. 앱 이름을 바꾸거나 다른 Supabase 프로젝트에 연결할 때만 아래 값을 추가하세요.
 
      | Key(이름) | Value(값) |
      |---|---|
-     | `VITE_SUPABASE_URL` | `https://uxnsufeopzlowprvzbtq.supabase.co` |
-     | `VITE_SUPABASE_ANON_KEY` | 1-1에서 복사한 anon(또는 publishable) 키 |
      | `VITE_APP_NAME` | 앱 이름 (예: `○○고 30회 동창회`) — 선택 |
+     | `VITE_SUPABASE_URL` | 다른 프로젝트에 연결할 때만 |
+     | `VITE_SUPABASE_ANON_KEY` | 다른 프로젝트에 연결할 때만 (publishable/anon 키) |
 
 4. **Deploy**를 누르고 1~2분 기다리면 `https://프로젝트명.vercel.app` 주소가 생깁니다.
 5. 이 주소를 **1-3의 Site URL / Redirect URLs**에 넣고 저장합니다.
@@ -210,8 +210,7 @@ Supabase 키 확인 → DB 설치(SQL 붙여넣기) → 로그인 설정 → Ver
 
 ```bash
 npm install
-cp .env.example .env.local   # VITE_SUPABASE_ANON_KEY 채우기
-npm run dev                  # http://localhost:5173
+npm run dev                  # http://localhost:5173 (Supabase 연결값 기본 내장, .env.local 로 덮어쓰기 가능)
 npm run build                # 타입 검사 + 프로덕션 빌드(dist/)
 ```
 
