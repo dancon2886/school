@@ -1,0 +1,79 @@
+import { Navigate, Outlet, Route, Routes } from 'react-router-dom'
+import { AuthProvider, useAuth } from './lib/auth'
+import { isSupabaseConfigured } from './lib/supabase'
+import { MENU } from './lib/menu'
+import { Layout } from './components/Layout'
+import { ConfigMissingPage } from './pages/ConfigMissingPage'
+import { LoginPage } from './pages/LoginPage'
+import { SignupPage } from './pages/SignupPage'
+import { ResetPasswordPage } from './pages/ResetPasswordPage'
+import { PendingPage } from './pages/PendingPage'
+import { DashboardPage } from './pages/DashboardPage'
+import { MembersPage } from './pages/MembersPage'
+import { AdminSettingsPage } from './pages/AdminSettingsPage'
+import { MyPage } from './pages/MyPage'
+import { MenuPage } from './pages/MenuPage'
+import { ComingSoonPage } from './pages/ComingSoonPage'
+
+function FullScreenLoading() {
+  return (
+    <div className="center-screen">
+      <div className="spinner" aria-label="불러오는 중" />
+    </div>
+  )
+}
+
+/** 로그인 + 승인된 회원만 통과 */
+function RequireApproved() {
+  const { loading, session, role, passwordRecovery } = useAuth()
+  if (loading) return <FullScreenLoading />
+  if (!session) return <Navigate to="/login" replace />
+  if (passwordRecovery) return <Navigate to="/reset-password" replace />
+  if (!role) return <Navigate to="/pending" replace />
+  return <Outlet />
+}
+
+/** 로그인만 확인(승인 대기 화면용) */
+function RequireSession() {
+  const { loading, session } = useAuth()
+  if (loading) return <FullScreenLoading />
+  if (!session) return <Navigate to="/login" replace />
+  return <Outlet />
+}
+
+function AppRoutes() {
+  return (
+    <Routes>
+      <Route path="/login" element={<LoginPage />} />
+      <Route path="/signup" element={<SignupPage />} />
+      <Route path="/reset-password" element={<ResetPasswordPage />} />
+
+      <Route element={<RequireSession />}>
+        <Route path="/pending" element={<PendingPage />} />
+      </Route>
+
+      <Route element={<RequireApproved />}>
+        <Route element={<Layout />}>
+          <Route index element={<DashboardPage />} />
+          <Route path="/members" element={<MembersPage />} />
+          <Route path="/admin" element={<AdminSettingsPage />} />
+          <Route path="/me" element={<MyPage />} />
+          <Route path="/menu" element={<MenuPage />} />
+          {MENU.filter((m) => m.comingSoon).map((m) => (
+            <Route key={m.path} path={m.path} element={<ComingSoonPage item={m} />} />
+          ))}
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Route>
+      </Route>
+    </Routes>
+  )
+}
+
+export function App() {
+  if (!isSupabaseConfigured) return <ConfigMissingPage />
+  return (
+    <AuthProvider>
+      <AppRoutes />
+    </AuthProvider>
+  )
+}

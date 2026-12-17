@@ -1,0 +1,26 @@
+import { Link } from 'react-router-dom'
+import { MENU } from '../lib/menu'
+import { useAuth } from '../lib/auth'
+
+/** 모바일 '전체' 탭: 모든 메뉴(모든 회원에게 동일하게 보임) */
+export function MenuPage() {
+  const { signOut } = useAuth()
+  return (
+    <div className="page">
+      <div className="menu-grid menu-grid-lg">
+        {MENU.map((m) => (
+          <Link key={m.path} to={m.path} className="menu-tile card">
+            <span className="menu-tile-icon" aria-hidden>{m.icon}</span>
+            <span>{m.label}</span>
+            {m.comingSoon && <span className="soon-dot">준비 중</span>}
+          </Link>
+        ))}
+        <Link to="/me" className="menu-tile card">
+          <span className="menu-tile-icon" aria-hidden>🙂</span>
+          <span>내 정보</span>
+        </Link>
+      </div>
+      <button type="button" className="btn btn-ghost btn-block" onClick={signOut}>로그아웃</button>
+    </div>
+  )
+}

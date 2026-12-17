@@ -1,0 +1,141 @@
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { supabase } from '../lib/supabase'
+import { useAuth } from '../lib/auth'
+import { hasPermission } from '../lib/roles'
+import { errorMessage } from '../lib/format'
+import type { DirectoryEntry } from '../lib/types'
+import { AdminButton } from '../components/AdminButton'
+import { RoleBadge } from '../components/RoleBadge'
+
+export function MembersPage() {
+  const { role } = useAuth()
+  const [rows, setRows] = useState<DirectoryEntry[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [q, setQ] = useState('')
+  const [showForm, setShowForm] = useState(false)
+  const isStaff = hasPermission(role, 'staff')
+
+  async function load() {
+    setLoading(true)
+    // 서버 함수가 권한에 따라 연락처를 비워서 돌려준다(일반회원: 본인 외 비노출)
+    const { data, error } = await supabase.rpc('get_member_directory')
+    setLoading(false)
+    if (error) return setError(errorMessage(error))
+    setRows((data as DirectoryEntry[]) ?? [])
+  }
+
+  useEffect(() => {
+    void load()
+  }, [])
+
+  const filtered = useMemo(() => {
+    const k = q.trim()
+    if (!k) return rows
+    return rows.filter((r) =>
+      [r.name, r.cohort, r.class_name, r.company].some((v) => v?.includes(k)),
+    )
+  }, [rows, q])
+
+  return (
+    <div className="page">
+      <div className="toolbar">
+        <input
+          className="search"
+          type="search"
+          placeholder="이름·기수·반·직장 검색"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+        />
+        <AdminButton onClick={() => setShowForm((v) => !v)}>회원 직접 등록</AdminButton>
+      </div>
+
+      {showForm && <OfflineMemberForm onDone={() => { setShowForm(false); void load() }} />}
+
+      {!isStaff && (
+        <p className="muted small">개인정보 보호를 위해 다른 회원의 연락처는 운영진에게만 보입니다.</p>
+      )}
+      {error && <div className="alert alert-error">{error}</div>}
+
+      <section className="card">
+        <h3>승인 회원 {loading ? '' : `${filtered.length}명`}</h3>
+        {loading ? (
+          <p className="muted">불러오는 중…</p>
+        ) : filtered.length === 0 ? (
+          <p className="muted">표시할 회원이 없습니다.</p>
+        ) : (
+          <ul className="list">
+            {filtered.map((m) => (
+              <li key={m.id} className="list-item">
+                <div>
+                  <b>{m.name}</b> {m.is_me && <span className="badge">나</span>}{' '}
+                  {m.role !== 'member' && <RoleBadge role={m.role} />}
+                  <div className="muted small">
+                    {[m.cohort, m.class_name, m.company, m.job_title].filter(Boolean).join(' · ') || '-'}
+                  </div>
+                </div>
+                <div className="contact small">
+                  {m.phone || m.email ? (
+                    <>
+                      {m.phone && <a href={`tel:${m.phone}`}>{m.phone}</a>}
+                      {m.email && <span className="muted">{m.email}</span>}
+                    </>
+                  ) : (
+                    <span className="muted">연락처 비공개</span>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </div>
+  )
+}
+
+/** 앱을 쓰지 않는 동문도 회비 관리를 위해 관리자가 등록할 수 있다(계정 없이 승인 상태로 생성) */
+function OfflineMemberForm({ onDone }: { onDone: () => void }) {
+  const [form, setForm] = useState({ name: '', cohort: '', class_name: '', phone: '' })
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  async function onSubmit(e: FormEvent) {
+    e.preventDefault()
+    setBusy(true)
+    setError(null)
+    const { error } = await supabase.from('members').insert({
+      name: form.name.trim(),
+      cohort: form.cohort.trim() || null,
+      class_name: form.class_name.trim() || null,
+      phone: form.phone.trim() || null,
+    })
+    setBusy(false)
+    if (error) return setError(errorMessage(error))
+    onDone()
+  }
+
+  return (
+    <form className="card" onSubmit={onSubmit}>
+      <h3>회원 직접 등록</h3>
+      <p className="muted small">앱에 가입하지 않은 동문을 회비 관리 대상으로 등록합니다. (로그인 계정 없이 승인 상태로 생성)</p>
+      {error && <div className="alert alert-error">{error}</div>}
+      <div className="field-row">
+        <label className="field"><span>이름 *</span>
+          <input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+        </label>
+        <label className="field"><span>기수</span>
+          <input value={form.cohort} onChange={(e) => setForm({ ...form, cohort: e.target.value })} />
+        </label>
+      </div>
+      <div className="field-row">
+        <label className="field"><span>반</span>
+          <input value={form.class_name} onChange={(e) => setForm({ ...form, class_name: e.target.value })} />
+        </label>
+        <label className="field"><span>휴대전화</span>
+          <input type="tel" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
+        </label>
+      </div>
+      <button className="btn btn-primary" disabled={busy}>{busy ? '등록 중…' : '등록'}</button>
+    </form>
+  )
+}

@@ -1,0 +1,1956 @@
+-- =====================================================================
+-- 동창회 통합 운영 플랫폼 · 데이터베이스 전체 설치 스크립트
+-- 자동 생성 파일입니다(npm run db:bundle). 직접 고치지 말고 supabase/migrations/ 를 고치세요.
+-- 사용법: Supabase 대시보드 > SQL Editor > New query 에 전체를 붙여넣고 Run.
+-- 전체가 하나의 트랜잭션으로 실행되므로, 중간에 오류가 나면 아무것도 적용되지 않습니다.
+-- 포함 파일: 20261217000100_types_and_tables.sql, 20261217000200_helpers_and_triggers.sql, 20261217000300_rls_policies.sql, 20261217000400_auth_and_rpc.sql, 20261217000500_storage.sql, 20261217000600_seed.sql
+-- =====================================================================
+
+begin;
+
+-- >>>>>>>>>>>>>>>>>>>> 20261217000100_types_and_tables.sql
+-- =====================================================================
+-- 1/6. 확장 기능, 열거형(enum), 테이블
+-- ---------------------------------------------------------------------
+-- 금액은 모두 '원' 단위 정수(bigint)로 저장합니다.
+-- 중요 테이블은 행을 지우지 않고 deleted_at 에 시각을 기록(soft delete)합니다.
+-- =====================================================================
+
+create extension if not exists pgcrypto with schema extensions;
+
+-- ---------------------------------------------------------------------
+-- 열거형
+-- ---------------------------------------------------------------------
+create type public.member_status as enum ('pending', 'approved', 'rejected', 'withdrawn');
+comment on type public.member_status is '회원 상태: 승인대기/승인/반려/탈퇴';
+
+create type public.app_role as enum ('super_admin', 'admin', 'auditor', 'member');
+comment on type public.app_role is '역할: 최고관리자/일반관리자/감사/일반회원';
+
+create type public.txn_direction as enum ('income', 'expense');
+create type public.txn_source as enum ('manual', 'csv', 'correction');
+create type public.fiscal_status as enum ('open', 'pending_approval', 'closed');
+create type public.import_status as enum ('uploaded', 'processing', 'completed', 'failed');
+create type public.import_row_status as enum ('pending', 'inserted', 'duplicate', 'error', 'skipped');
+create type public.attendance_status as enum ('attending', 'maybe', 'not_attending');
+create type public.suggestion_status as enum ('received', 'reviewing', 'answered', 'closed');
+create type public.condolence_kind as enum ('wedding', 'funeral', 'birth', 'hospital', 'other');
+
+-- ---------------------------------------------------------------------
+-- 회원
+-- ---------------------------------------------------------------------
+create table public.members (
+  id                      uuid primary key default gen_random_uuid(),
+  user_id                 uuid unique references auth.users (id) on delete set null,
+  name                    text not null,
+  email                   text,
+  phone                   text,
+  cohort                  text,            -- 기수 또는 졸업연도
+  class_name              text,            -- 반
+  address                 text,
+  company                 text,
+  job_title               text,
+  bank_name               text,            -- 환급 등에 쓰는 본인 계좌(관리자·본인만 열람)
+  bank_account            text,
+  status                  public.member_status not null default 'pending',
+  privacy_consent_at      timestamptz,
+  privacy_consent_version text,
+  approved_at             timestamptz,
+  approved_by             uuid references public.members (id),
+  rejected_at             timestamptz,
+  rejected_reason         text,
+  withdrawn_at            timestamptz,
+  anonymized_at           timestamptz,
+  created_at              timestamptz not null default now(),
+  updated_at              timestamptz not null default now(),
+  deleted_at              timestamptz
+);
+comment on table public.members is '회원. 앱 계정(user_id)이 없는 오프라인 회원도 관리자가 등록할 수 있음';
+create index members_status_idx on public.members (status) where deleted_at is null;
+create index members_name_idx on public.members (name);
+
+-- 입금자명 별칭(예: 홍길동 → "홍길동(3반)", "길동엄마"). 2단계 자동 매칭에 사용
+create table public.member_aliases (
+  id          uuid primary key default gen_random_uuid(),
+  member_id   uuid not null references public.members (id),
+  alias       text not null,
+  note        text,
+  created_by  uuid references public.members (id),
+  created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now(),
+  unique (member_id, alias)
+);
+create index member_aliases_alias_idx on public.member_aliases (alias);
+
+-- 역할(회원당 1개). members 와 분리해 본인이 자기 역할을 바꿀 수 없게 함
+create table public.membership_roles (
+  member_id   uuid primary key references public.members (id),
+  role        public.app_role not null default 'member',
+  granted_by  uuid references public.members (id),
+  granted_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now()
+);
+
+-- ---------------------------------------------------------------------
+-- 회비
+-- ---------------------------------------------------------------------
+create table public.dues_types (
+  id           uuid primary key default gen_random_uuid(),
+  code         text not null unique,       -- 예: annual, special, condolence
+  name         text not null,              -- 예: 연회비
+  description  text,
+  is_recurring boolean not null default true,
+  sort_order   int not null default 0,
+  is_active    boolean not null default true,
+  created_by   uuid references public.members (id),
+  created_at   timestamptz not null default now(),
+  updated_at   timestamptz not null default now(),
+  deleted_at   timestamptz
+);
+
+-- 연도별 회비 기준. 금액을 바꿀 때는 기존 행을 덮어쓰지 않고 새 버전을 추가(변경 이력 보존)
+create table public.dues_policies (
+  id             uuid primary key default gen_random_uuid(),
+  dues_type_id   uuid not null references public.dues_types (id),
+  fiscal_year    int not null check (fiscal_year between 2000 and 2100),
+  amount         bigint not null check (amount >= 0),
+  due_date       date,
+  note           text,
+  change_reason  text,
+  version        int not null default 1,
+  superseded_at  timestamptz,
+  superseded_by  uuid references public.dues_policies (id),
+  created_by     uuid references public.members (id),
+  created_at     timestamptz not null default now(),
+  updated_at     timestamptz not null default now(),
+  deleted_at     timestamptz
+);
+create unique index dues_policies_current_uq
+  on public.dues_policies (dues_type_id, fiscal_year)
+  where superseded_at is null and deleted_at is null;
+
+-- 회원별 부과 내역(이 회원은 2026년 연회비 50,000원을 내야 한다)
+create table public.dues_assessments (
+  id            uuid primary key default gen_random_uuid(),
+  member_id     uuid not null references public.members (id),
+  dues_type_id  uuid not null references public.dues_types (id),
+  policy_id     uuid references public.dues_policies (id),
+  fiscal_year   int not null check (fiscal_year between 2000 and 2100),
+  period_label  text not null default '',  -- 같은 해 여러 번 걷는 회비 구분용(예: '상반기')
+  amount        bigint not null check (amount >= 0),
+  due_date      date,
+  paid_amount   bigint not null default 0,  -- payment_allocations 합계(트리거가 자동 계산)
+  waived_at     timestamptz,
+  waived_reason text,
+  status        text generated always as (
+                  case
+                    when waived_at is not null then 'waived'
+                    when paid_amount >= amount then 'paid'
+                    when paid_amount > 0 then 'partial'
+                    else 'unpaid'
+                  end
+                ) stored,
+  note          text,
+  created_by    uuid references public.members (id),
+  created_at    timestamptz not null default now(),
+  updated_at    timestamptz not null default now(),
+  deleted_at    timestamptz
+);
+create unique index dues_assessments_uq
+  on public.dues_assessments (member_id, dues_type_id, fiscal_year, period_label)
+  where deleted_at is null;
+create index dues_assessments_member_idx on public.dues_assessments (member_id);
+create index dues_assessments_status_idx on public.dues_assessments (fiscal_year, status);
+
+-- ---------------------------------------------------------------------
+-- 모임·행사 (거래가 행사를 참조하므로 먼저 생성)
+-- ---------------------------------------------------------------------
+create table public.events (
+  id             uuid primary key default gen_random_uuid(),
+  title          text not null,
+  description    text,
+  category       text,                     -- 정기총회, 송년회, 산행 등
+  starts_at      timestamptz not null,
+  ends_at        timestamptz,
+  location       text,
+  fee            bigint not null default 0 check (fee >= 0),
+  capacity       int check (capacity is null or capacity > 0),
+  rsvp_deadline  timestamptz,
+  created_by     uuid references public.members (id),
+  created_at     timestamptz not null default now(),
+  updated_at     timestamptz not null default now(),
+  deleted_at     timestamptz
+);
+create index events_starts_at_idx on public.events (starts_at desc);
+
+create table public.event_attendees (
+  event_id      uuid not null references public.events (id),
+  member_id     uuid not null references public.members (id),
+  status        public.attendance_status not null default 'attending',
+  guest_count   int not null default 0 check (guest_count between 0 and 20),
+  note          text,
+  created_at    timestamptz not null default now(),
+  updated_at    timestamptz not null default now(),
+  primary key (event_id, member_id)
+);
+
+-- ---------------------------------------------------------------------
+-- 수입·지출
+-- ---------------------------------------------------------------------
+create table public.transaction_imports (
+  id              uuid primary key default gen_random_uuid(),
+  file_name       text not null,
+  file_sha256     text,
+  bank_name       text,
+  storage_path    text,
+  status          public.import_status not null default 'uploaded',
+  total_rows      int not null default 0,
+  inserted_rows   int not null default 0,
+  duplicate_rows  int not null default 0,
+  error_rows      int not null default 0,
+  uploaded_by     uuid references public.members (id),
+  completed_at    timestamptz,
+  created_at      timestamptz not null default now(),
+  updated_at      timestamptz not null default now(),
+  deleted_at      timestamptz
+);
+
+create table public.transactions (
+  id                      uuid primary key default gen_random_uuid(),
+  occurred_at             timestamptz not null,       -- 거래일시
+  direction               public.txn_direction not null,
+  amount                  bigint not null check (amount > 0),
+  counterparty_name       text,                       -- 입금자명 / 거래처
+  counterparty_account    text,                       -- 상대 계좌번호(관리자·감사만 열람)
+  balance_after           bigint,                     -- 거래 후 잔액
+  category                text,                       -- 회비, 행사비, 경조사비, 운영비, 이자, 기타
+  description             text,
+  memo                    text,                       -- 관리자 메모(일반회원 비노출)
+  member_id               uuid references public.members (id),
+  event_id                uuid references public.events (id),
+  import_id               uuid references public.transaction_imports (id),
+  source                  public.txn_source not null default 'manual',
+  corrects_transaction_id uuid references public.transactions (id),
+  dedupe_hash             text,                       -- CSV 중복 검사용(트리거가 자동 계산)
+  receipt_path            text,                       -- Storage 'receipts' 버킷 경로
+  created_by              uuid references public.members (id),
+  created_at              timestamptz not null default now(),
+  updated_at              timestamptz not null default now(),
+  deleted_at              timestamptz,
+  constraint transactions_dedupe_hash_key unique (dedupe_hash),
+  constraint transactions_correction_ck
+    check ((source = 'correction') = (corrects_transaction_id is not null))
+);
+comment on column public.transactions.dedupe_hash is
+  'sha256(거래일시|부호있는금액|입금자명|거래후잔액). 거래후잔액이 있는 거래(은행 내역)만 계산. 등록 시 1회 계산되고 이후 바뀌지 않음';
+create index transactions_occurred_at_idx on public.transactions (occurred_at desc);
+create index transactions_member_idx on public.transactions (member_id);
+create index transactions_counterparty_idx on public.transactions (counterparty_name);
+
+-- 입금 1건을 여러 회비 부과 건에 나눠 배분
+create table public.payment_allocations (
+  id             uuid primary key default gen_random_uuid(),
+  transaction_id uuid not null references public.transactions (id),
+  assessment_id  uuid not null references public.dues_assessments (id),
+  amount         bigint not null check (amount > 0),
+  note           text,
+  created_by     uuid references public.members (id),
+  created_at     timestamptz not null default now(),
+  updated_at     timestamptz not null default now(),
+  deleted_at     timestamptz
+);
+create unique index payment_allocations_uq
+  on public.payment_allocations (transaction_id, assessment_id)
+  where deleted_at is null;
+create index payment_allocations_assessment_idx on public.payment_allocations (assessment_id);
+
+create table public.transaction_import_rows (
+  id                uuid primary key default gen_random_uuid(),
+  import_id         uuid not null references public.transaction_imports (id) on delete cascade,
+  row_no            int not null,
+  raw               jsonb,
+  occurred_at       timestamptz,
+  direction         public.txn_direction,
+  amount            bigint,
+  counterparty_name text,
+  balance_after     bigint,
+  dedupe_hash       text,
+  status            public.import_row_status not null default 'pending',
+  error_message     text,
+  transaction_id    uuid references public.transactions (id),
+  created_at        timestamptz not null default now(),
+  unique (import_id, row_no)
+);
+
+-- 결산 기간. status 가 pending_approval(감사 승인 대기) 또는 closed(확정)이면 해당 기간 거래가 잠김
+create table public.fiscal_periods (
+  id             uuid primary key default gen_random_uuid(),
+  name           text not null,                 -- 예: 2026년 결산
+  start_date     date not null,
+  end_date       date not null,
+  status         public.fiscal_status not null default 'open',
+  summary        jsonb,                         -- 결산 요청 시점의 합계 스냅샷
+  requested_by   uuid references public.members (id),
+  requested_at   timestamptz,
+  approved_by    uuid references public.members (id),
+  approved_at    timestamptz,
+  approval_note  text,
+  created_by     uuid references public.members (id),
+  created_at     timestamptz not null default now(),
+  updated_at     timestamptz not null default now(),
+  constraint fiscal_periods_range_ck check (end_date >= start_date),
+  constraint fiscal_periods_no_overlap
+    exclude using gist (daterange(start_date, end_date, '[]') with &&)
+);
+
+-- ---------------------------------------------------------------------
+-- 공지 / 건의 / 투표
+-- ---------------------------------------------------------------------
+create table public.notices (
+  id            uuid primary key default gen_random_uuid(),
+  title         text not null,
+  body          text not null,
+  is_pinned     boolean not null default false,
+  author_id     uuid references public.members (id),
+  published_at  timestamptz not null default now(),
+  created_at    timestamptz not null default now(),
+  updated_at    timestamptz not null default now(),
+  deleted_at    timestamptz
+);
+create index notices_published_idx on public.notices (is_pinned desc, published_at desc);
+
+create table public.suggestions (
+  id           uuid primary key default gen_random_uuid(),
+  author_id    uuid not null references public.members (id),
+  title        text not null,
+  body         text not null,
+  status       public.suggestion_status not null default 'received',
+  answer       text,
+  answered_by  uuid references public.members (id),
+  answered_at  timestamptz,
+  created_at   timestamptz not null default now(),
+  updated_at   timestamptz not null default now(),
+  deleted_at   timestamptz
+);
+
+create table public.polls (
+  id             uuid primary key default gen_random_uuid(),
+  title          text not null,
+  description    text,
+  starts_at      timestamptz not null default now(),
+  ends_at        timestamptz,
+  allow_multiple boolean not null default false,
+  is_anonymous   boolean not null default true,   -- 익명 투표면 관리자도 누가 무엇을 골랐는지 볼 수 없음
+  created_by     uuid references public.members (id),
+  created_at     timestamptz not null default now(),
+  updated_at     timestamptz not null default now(),
+  deleted_at     timestamptz,
+  constraint polls_period_ck check (ends_at is null or ends_at > starts_at)
+);
+
+create table public.poll_options (
+  id          uuid primary key default gen_random_uuid(),
+  poll_id     uuid not null references public.polls (id),
+  label       text not null,
+  sort_order  int not null default 0,
+  created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now()
+);
+
+create table public.poll_votes (
+  id          uuid primary key default gen_random_uuid(),
+  poll_id     uuid not null references public.polls (id),
+  option_id   uuid not null references public.poll_options (id),
+  member_id   uuid not null references public.members (id),
+  created_at  timestamptz not null default now(),
+  unique (option_id, member_id)
+);
+create index poll_votes_poll_member_idx on public.poll_votes (poll_id, member_id);
+
+-- ---------------------------------------------------------------------
+-- 사진첩 / 경조사 / 알림
+-- ---------------------------------------------------------------------
+create table public.albums (
+  id           uuid primary key default gen_random_uuid(),
+  title        text not null,
+  description  text,
+  event_id     uuid references public.events (id),
+  taken_on     date,
+  cover_photo_id uuid,
+  created_by   uuid references public.members (id),
+  created_at   timestamptz not null default now(),
+  updated_at   timestamptz not null default now(),
+  deleted_at   timestamptz
+);
+
+create table public.photos (
+  id            uuid primary key default gen_random_uuid(),
+  album_id      uuid not null references public.albums (id),
+  storage_path  text not null,                 -- Storage 'photos' 버킷 경로
+  caption       text,
+  width         int,
+  height        int,
+  uploaded_by   uuid references public.members (id),
+  created_at    timestamptz not null default now(),
+  updated_at    timestamptz not null default now(),
+  deleted_at    timestamptz
+);
+alter table public.albums
+  add constraint albums_cover_photo_fk foreign key (cover_photo_id) references public.photos (id);
+
+create table public.condolences (
+  id              uuid primary key default gen_random_uuid(),
+  member_id       uuid references public.members (id),   -- 당사자 회원
+  kind            public.condolence_kind not null,
+  title           text not null,
+  description     text,
+  occurred_on     date,
+  location        text,
+  support_amount  bigint check (support_amount is null or support_amount >= 0),  -- 경조금
+  transaction_id  uuid references public.transactions (id),  -- 경조금 지급 거래
+  created_by      uuid references public.members (id),
+  created_at      timestamptz not null default now(),
+  updated_at      timestamptz not null default now(),
+  deleted_at      timestamptz
+);
+
+create table public.notifications (
+  id          uuid primary key default gen_random_uuid(),
+  member_id   uuid not null references public.members (id),
+  title       text not null,
+  body        text,
+  link        text,
+  read_at     timestamptz,
+  created_at  timestamptz not null default now()
+);
+create index notifications_member_idx on public.notifications (member_id, created_at desc);
+
+-- ---------------------------------------------------------------------
+-- 감사 로그 (트리거만 기록, 누구도 수정·삭제 불가)
+-- ---------------------------------------------------------------------
+create table public.audit_logs (
+  id               bigint generated always as identity primary key,
+  occurred_at      timestamptz not null default now(),
+  actor_user_id    uuid,
+  actor_member_id  uuid,
+  actor_role       public.app_role,
+  action           text not null,          -- INSERT / UPDATE / DELETE / SOFT_DELETE / RESTORE
+  table_name       text not null,
+  record_id        text,
+  old_data         jsonb,
+  new_data         jsonb,
+  changed_fields   text[]
+);
+create index audit_logs_table_record_idx on public.audit_logs (table_name, record_id);
+create index audit_logs_occurred_idx on public.audit_logs (occurred_at desc);
+create index audit_logs_actor_idx on public.audit_logs (actor_member_id);
+
+
+-- >>>>>>>>>>>>>>>>>>>> 20261217000200_helpers_and_triggers.sql
+-- =====================================================================
+-- 2/6. 권한 확인 함수, 공통 트리거(수정시각·삭제금지·감사로그), 업무 규칙 트리거
+-- =====================================================================
+
+-- ---------------------------------------------------------------------
+-- 권한 확인 함수 (RLS 정책에서 사용)
+-- security definer: 정책 안에서 members 를 다시 조회할 때 RLS 무한 재귀를 막기 위함
+-- ---------------------------------------------------------------------
+create or replace function public.current_member_id()
+returns uuid
+language sql stable security definer set search_path = ''
+as $$
+  select m.id
+  from public.members m
+  where m.user_id = auth.uid() and m.deleted_at is null
+  limit 1
+$$;
+
+-- 승인된 회원의 역할. 승인 전/반려/탈퇴/비로그인은 null
+create or replace function public.current_app_role()
+returns public.app_role
+language sql stable security definer set search_path = ''
+as $$
+  select coalesce(r.role, 'member'::public.app_role)
+  from public.members m
+  left join public.membership_roles r on r.member_id = m.id
+  where m.user_id = auth.uid()
+    and m.status = 'approved'
+    and m.deleted_at is null
+  limit 1
+$$;
+
+create or replace function public.is_approved()
+returns boolean
+language sql stable security definer set search_path = ''
+as $$
+  select public.current_app_role() is not null
+$$;
+
+create or replace function public.has_role(variadic roles public.app_role[])
+returns boolean
+language sql stable security definer set search_path = ''
+as $$
+  select coalesce(public.current_app_role() = any (roles), false)
+$$;
+
+-- 최고관리자
+create or replace function public.is_super_admin()
+returns boolean language sql stable security definer set search_path = ''
+as $$ select public.has_role('super_admin') $$;
+
+-- 등록·수정 권한(최고관리자 + 일반관리자)
+create or replace function public.is_admin()
+returns boolean language sql stable security definer set search_path = ''
+as $$ select public.has_role('super_admin', 'admin') $$;
+
+-- 감사
+create or replace function public.is_auditor()
+returns boolean language sql stable security definer set search_path = ''
+as $$ select public.has_role('auditor') $$;
+
+-- 전체 조회 권한(최고관리자 + 일반관리자 + 감사): 미납자 명단, 계좌번호, 연락처 등
+create or replace function public.can_view_all()
+returns boolean language sql stable security definer set search_path = ''
+as $$ select public.has_role('super_admin', 'admin', 'auditor') $$;
+
+-- ---------------------------------------------------------------------
+-- 유틸리티
+-- ---------------------------------------------------------------------
+-- 이름 마스킹: 홍길동 → 홍*동, 홍길 → 홍*, 남궁민수 → 남**수
+create or replace function public.mask_name(p_name text)
+returns text
+language sql immutable set search_path = ''
+as $$
+  select case
+    when p_name is null then null
+    when char_length(btrim(p_name)) <= 1 then '*'
+    when char_length(btrim(p_name)) = 2 then left(btrim(p_name), 1) || '*'
+    else left(btrim(p_name), 1)
+         || repeat('*', char_length(btrim(p_name)) - 2)
+         || right(btrim(p_name), 1)
+  end
+$$;
+
+-- 한국 시간 기준 날짜
+create or replace function public.kst_date(p_ts timestamptz)
+returns date
+language sql immutable set search_path = ''
+as $$ select (p_ts at time zone 'Asia/Seoul')::date $$;
+
+-- CSV 중복 검사용 해시: 거래일시(초 단위, KST) | 부호 있는 금액 | 입금자명(공백 정리) | 거래후잔액
+create or replace function public.compute_transaction_hash(
+  p_occurred_at timestamptz,
+  p_direction public.txn_direction,
+  p_amount bigint,
+  p_counterparty_name text,
+  p_balance_after bigint
+)
+returns text
+language sql immutable set search_path = ''
+as $$
+  select encode(
+    extensions.digest(
+      concat_ws('|',
+        to_char(p_occurred_at at time zone 'Asia/Seoul', 'YYYY-MM-DD HH24:MI:SS'),
+        case when p_direction = 'expense' then -p_amount else p_amount end,
+        coalesce(regexp_replace(btrim(p_counterparty_name), '\s+', ' ', 'g'), ''),
+        p_balance_after
+      ),
+      'sha256'
+    ),
+    'hex'
+  )
+$$;
+
+-- 해당 날짜가 결산 잠금 기간(승인 대기 또는 확정)에 속하는지
+create or replace function public.is_date_locked(p_date date)
+returns boolean
+language sql stable security definer set search_path = ''
+as $$
+  select exists (
+    select 1 from public.fiscal_periods f
+    where f.status in ('pending_approval', 'closed')
+      and p_date between f.start_date and f.end_date
+  )
+$$;
+
+-- 내부 함수(RPC)가 켜는 '우회 스위치'. 트랜잭션 안에서만 유효하며 클라이언트가 직접 켤 수 없음
+create or replace function public._flag(p_name text)
+returns boolean
+language sql stable set search_path = ''
+as $$ select coalesce(current_setting(p_name, true), '') = 'on' $$;
+
+-- ---------------------------------------------------------------------
+-- 공통 트리거 함수
+-- ---------------------------------------------------------------------
+create or replace function public.set_updated_at()
+returns trigger
+language plpgsql set search_path = ''
+as $$
+begin
+  new.updated_at := now();
+  return new;
+end
+$$;
+
+create or replace function public.prevent_hard_delete()
+returns trigger
+language plpgsql set search_path = ''
+as $$
+begin
+  raise exception '% 의 데이터는 삭제할 수 없습니다. deleted_at 을 기록하는 방식(보관 처리)으로 지워주세요.', tg_table_name
+    using errcode = 'P0001';
+end
+$$;
+
+-- 감사 로그 자동 기록
+create or replace function public.audit_row_change()
+returns trigger
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  v_old     jsonb;
+  v_new     jsonb;
+  v_row     jsonb;
+  v_action  text := tg_op;
+  v_changed text[];
+  v_record  text;
+begin
+  if tg_op in ('UPDATE', 'DELETE') then v_old := to_jsonb(old); end if;
+  if tg_op in ('INSERT', 'UPDATE') then v_new := to_jsonb(new); end if;
+
+  if tg_op = 'UPDATE' then
+    select coalesce(array_agg(n.key order by n.key), '{}')
+      into v_changed
+      from jsonb_each(v_new) n
+     where n.key <> 'updated_at'
+       and n.value is distinct from (v_old -> n.key);
+
+    -- 실제로 바뀐 값이 없으면 기록하지 않음
+    if cardinality(v_changed) = 0 then
+      return null;
+    end if;
+
+    if (v_old ->> 'deleted_at') is null and (v_new ->> 'deleted_at') is not null then
+      v_action := 'SOFT_DELETE';
+    elsif (v_old ->> 'deleted_at') is not null and (v_new ->> 'deleted_at') is null then
+      v_action := 'RESTORE';
+    end if;
+  end if;
+
+  v_row := coalesce(v_new, v_old);
+  v_record := coalesce(v_row ->> 'id', concat_ws(':', v_row ->> 'event_id', v_row ->> 'member_id'));
+
+  insert into public.audit_logs
+    (actor_user_id, actor_member_id, actor_role, action, table_name, record_id, old_data, new_data, changed_fields)
+  values
+    (auth.uid(), public.current_member_id(), public.current_app_role(),
+     v_action, tg_table_name, v_record, v_old, v_new, v_changed);
+
+  return null;
+end
+$$;
+
+-- 감사 로그는 수정·삭제 불가(탈퇴 시 개인정보 제거만 예외)
+create or replace function public.audit_logs_immutable()
+returns trigger
+language plpgsql set search_path = ''
+as $$
+begin
+  if tg_op = 'UPDATE' and public._flag('app.audit_redact') then
+    return new;
+  end if;
+  raise exception '감사 로그는 수정하거나 삭제할 수 없습니다.' using errcode = 'P0001';
+end
+$$;
+
+create trigger audit_logs_immutable
+  before update or delete on public.audit_logs
+  for each row execute function public.audit_logs_immutable();
+
+-- ---------------------------------------------------------------------
+-- 공통 트리거 연결
+-- ---------------------------------------------------------------------
+do $$
+declare
+  t text;
+  -- updated_at 자동 갱신
+  updated_tables text[] := array[
+    'members','member_aliases','membership_roles','dues_types','dues_policies','dues_assessments',
+    'events','event_attendees','transaction_imports','transactions','payment_allocations',
+    'fiscal_periods','notices','suggestions','polls','poll_options','albums','photos','condolences'
+  ];
+  -- 삭제 대신 보관 처리(soft delete)만 허용
+  soft_delete_tables text[] := array[
+    'members','dues_types','dues_policies','dues_assessments','events','transaction_imports',
+    'transactions','payment_allocations','fiscal_periods','notices','suggestions','polls',
+    'albums','photos','condolences'
+  ];
+  -- 감사 로그 기록 대상 (poll_votes 는 익명 투표 보호를 위해 제외, notifications/import_rows 는 양이 많아 제외)
+  audited_tables text[] := array[
+    'members','member_aliases','membership_roles','dues_types','dues_policies','dues_assessments',
+    'events','event_attendees','transaction_imports','transactions','payment_allocations',
+    'fiscal_periods','notices','suggestions','polls','poll_options','albums','photos','condolences'
+  ];
+begin
+  foreach t in array updated_tables loop
+    execute format(
+      'create trigger set_updated_at before update on public.%I for each row execute function public.set_updated_at()', t);
+  end loop;
+
+  foreach t in array soft_delete_tables loop
+    execute format(
+      'create trigger prevent_hard_delete before delete on public.%I for each row execute function public.prevent_hard_delete()', t);
+  end loop;
+
+  foreach t in array audited_tables loop
+    execute format(
+      'create trigger zz_audit after insert or update or delete on public.%I for each row execute function public.audit_row_change()', t);
+  end loop;
+end
+$$;
+
+-- ---------------------------------------------------------------------
+-- 회원: 본인은 연락처만, 상태·역할 관련 컬럼은 전용 함수(RPC)로만 변경
+-- ---------------------------------------------------------------------
+create or replace function public.members_guard()
+returns trigger
+language plpgsql set search_path = ''
+as $$
+declare
+  -- 본인이 직접 수정할 수 있는 컬럼
+  self_editable text[] := array['phone', 'address', 'company', 'job_title', 'bank_name', 'bank_account', 'updated_at'];
+  -- 승인·탈퇴 처리 함수만 바꿀 수 있는 컬럼
+  rpc_only text[] := array[
+    'user_id', 'status', 'privacy_consent_at', 'privacy_consent_version',
+    'approved_at', 'approved_by', 'rejected_at', 'rejected_reason', 'withdrawn_at', 'anonymized_at', 'created_at'
+  ];
+begin
+  -- 승인/반려/탈퇴/가입 처리 함수 내부
+  if public._flag('app.member_rpc') then
+    return new;
+  end if;
+
+  if tg_op = 'INSERT' then
+    -- 관리자가 직접 등록하는 오프라인 회원: 계정 없이 승인 상태로 생성
+    new.user_id := null;
+    new.status := 'approved';
+    new.approved_at := now();
+    new.approved_by := public.current_member_id();
+    new.rejected_at := null;
+    new.rejected_reason := null;
+    new.withdrawn_at := null;
+    new.anonymized_at := null;
+    return new;
+  end if;
+
+  if old.status = 'withdrawn' then
+    raise exception '탈퇴한 회원 정보는 수정할 수 없습니다.' using errcode = 'P0001';
+  end if;
+
+  if public.is_admin() then
+    if exists (
+         select 1 from unnest(rpc_only) k
+         where (to_jsonb(new) -> k) is distinct from (to_jsonb(old) -> k)
+       ) then
+      raise exception '회원 상태·계정 연결은 승인/반려/탈퇴 기능으로만 바꿀 수 있습니다.' using errcode = 'P0001';
+    end if;
+    return new;
+  end if;
+
+  -- 일반회원(본인): 허용된 컬럼 외 변경 금지
+  if (to_jsonb(new) - self_editable) is distinct from (to_jsonb(old) - self_editable) then
+    raise exception '본인 정보는 연락처(전화번호·주소·직장·계좌)만 수정할 수 있습니다.' using errcode = '42501';
+  end if;
+  return new;
+end
+$$;
+
+create trigger members_guard
+  before insert or update on public.members
+  for each row execute function public.members_guard();
+
+-- ---------------------------------------------------------------------
+-- 회비 기준: 금액·연도는 덮어쓰지 않고 새 버전으로만 변경(이력 보존)
+-- ---------------------------------------------------------------------
+create or replace function public.dues_policies_guard()
+returns trigger
+language plpgsql set search_path = ''
+as $$
+declare
+  editable text[] := array['note', 'superseded_at', 'superseded_by', 'deleted_at', 'updated_at'];
+begin
+  if (to_jsonb(new) - editable) is distinct from (to_jsonb(old) - editable) then
+    raise exception '회비 기준의 금액·연도·기한은 수정할 수 없습니다. revise_dues_policy() 로 새 버전을 만들어 주세요.'
+      using errcode = 'P0001';
+  end if;
+  return new;
+end
+$$;
+
+create trigger dues_policies_guard
+  before update on public.dues_policies
+  for each row execute function public.dues_policies_guard();
+
+-- ---------------------------------------------------------------------
+-- 거래: 결산 잠금 + 중복 해시
+-- ---------------------------------------------------------------------
+create or replace function public.transactions_guard()
+returns trigger
+language plpgsql set search_path = ''
+as $$
+declare
+  anon_editable text[] := array['counterparty_name', 'counterparty_account', 'updated_at'];
+begin
+  if tg_op = 'INSERT' then
+    if public.is_date_locked(public.kst_date(new.occurred_at)) then
+      raise exception '결산이 확정(또는 승인 대기)된 기간(%)에는 거래를 추가할 수 없습니다. 현재 기간에 정정 거래로 등록하세요.',
+        public.kst_date(new.occurred_at) using errcode = 'P0001';
+    end if;
+    -- 해시는 서버에서만 계산(클라이언트 값 무시). 거래후잔액이 있는 은행 거래만 대상
+    new.dedupe_hash := case
+      when new.balance_after is null then null
+      else public.compute_transaction_hash(new.occurred_at, new.direction, new.amount, new.counterparty_name, new.balance_after)
+    end;
+    new.created_by := coalesce(new.created_by, public.current_member_id());
+    return new;
+  end if;
+
+  -- UPDATE: 해시·작성자는 최초 값 유지
+  new.dedupe_hash := old.dedupe_hash;
+  new.created_by := old.created_by;
+  new.created_at := old.created_at;
+
+  if public.is_date_locked(public.kst_date(old.occurred_at))
+     or public.is_date_locked(public.kst_date(new.occurred_at)) then
+    -- 탈퇴 회원 익명화는 예외(입금자명만 변경)
+    if public._flag('app.anonymizing')
+       and (to_jsonb(new) - anon_editable) is not distinct from (to_jsonb(old) - anon_editable) then
+      return new;
+    end if;
+    raise exception '결산이 확정(또는 승인 대기)된 기간의 거래는 수정·삭제할 수 없습니다. 정정 거래를 등록하세요.'
+      using errcode = 'P0001';
+  end if;
+  return new;
+end
+$$;
+
+create trigger transactions_guard
+  before insert or update on public.transactions
+  for each row execute function public.transactions_guard();
+
+-- ---------------------------------------------------------------------
+-- 입금 배분: 수입 거래만, 거래 금액 초과 금지, 잠긴 기간 금지
+-- ---------------------------------------------------------------------
+create or replace function public.payment_allocations_guard()
+returns trigger
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  t public.transactions%rowtype;
+  v_allocated bigint;
+begin
+  select * into t from public.transactions where id = new.transaction_id;
+  if not found then
+    raise exception '거래를 찾을 수 없습니다.' using errcode = 'P0001';
+  end if;
+
+  if public.is_date_locked(public.kst_date(t.occurred_at)) then
+    raise exception '결산이 확정(또는 승인 대기)된 기간의 입금은 배분을 바꿀 수 없습니다.' using errcode = 'P0001';
+  end if;
+
+  if new.deleted_at is not null then
+    return new;  -- 배분 취소(보관 처리)는 금액 검사 불필요
+  end if;
+
+  if t.direction <> 'income' or t.deleted_at is not null then
+    raise exception '유효한 수입(입금) 거래만 회비에 배분할 수 있습니다.' using errcode = 'P0001';
+  end if;
+
+  if exists (select 1 from public.dues_assessments a where a.id = new.assessment_id and a.deleted_at is not null) then
+    raise exception '삭제된 회비 부과 건에는 배분할 수 없습니다.' using errcode = 'P0001';
+  end if;
+
+  select coalesce(sum(amount), 0) into v_allocated
+    from public.payment_allocations
+   where transaction_id = new.transaction_id
+     and deleted_at is null
+     and id <> new.id;
+
+  if v_allocated + new.amount > t.amount then
+    raise exception '배분 합계(%원)가 입금액(%원)을 넘을 수 없습니다.', v_allocated + new.amount, t.amount
+      using errcode = 'P0001';
+  end if;
+  return new;
+end
+$$;
+
+create trigger payment_allocations_guard
+  before insert or update on public.payment_allocations
+  for each row execute function public.payment_allocations_guard();
+
+-- 배분이 바뀌면 부과 건의 납부액을 다시 계산
+create or replace function public.refresh_assessment_paid_amount()
+returns trigger
+language plpgsql security definer set search_path = ''
+as $$
+begin
+  update public.dues_assessments a
+     set paid_amount = coalesce((
+           select sum(p.amount) from public.payment_allocations p
+            where p.assessment_id = a.id and p.deleted_at is null), 0)
+   where a.id in (new.assessment_id, old.assessment_id);
+  return null;
+end
+$$;
+
+create trigger refresh_assessment_paid_amount
+  after insert or update or delete on public.payment_allocations
+  for each row execute function public.refresh_assessment_paid_amount();
+
+-- ---------------------------------------------------------------------
+-- 결산 기간: 상태 변경은 전용 함수로만, 확정 후에는 변경 불가
+-- ---------------------------------------------------------------------
+create or replace function public.fiscal_periods_guard()
+returns trigger
+language plpgsql set search_path = ''
+as $$
+begin
+  if tg_op = 'INSERT' then
+    if new.status <> 'open' and not public._flag('app.fiscal_rpc') then
+      raise exception '결산 기간은 진행 중(open) 상태로만 만들 수 있습니다.' using errcode = 'P0001';
+    end if;
+    new.created_by := coalesce(new.created_by, public.current_member_id());
+    return new;
+  end if;
+
+  if old.status = 'closed' then
+    raise exception '확정된 결산 기간은 변경할 수 없습니다.' using errcode = 'P0001';
+  end if;
+
+  if public._flag('app.fiscal_rpc') then
+    return new;
+  end if;
+
+  if old.status <> 'open' then
+    raise exception '감사 승인 대기 중인 결산 기간은 변경할 수 없습니다. 먼저 결산 요청을 취소하세요.' using errcode = 'P0001';
+  end if;
+
+  if new.status is distinct from old.status
+     or new.requested_by is distinct from old.requested_by
+     or new.requested_at is distinct from old.requested_at
+     or new.approved_by is distinct from old.approved_by
+     or new.approved_at is distinct from old.approved_at then
+    raise exception '결산 상태는 결산 요청/승인 기능으로만 바꿀 수 있습니다.' using errcode = 'P0001';
+  end if;
+  return new;
+end
+$$;
+
+create trigger fiscal_periods_guard
+  before insert or update on public.fiscal_periods
+  for each row execute function public.fiscal_periods_guard();
+
+-- ---------------------------------------------------------------------
+-- 참석 신청: 마감 후에는 관리자만 변경
+-- ---------------------------------------------------------------------
+create or replace function public.event_attendees_guard()
+returns trigger
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  e public.events%rowtype;
+  v_event_id uuid := coalesce(new.event_id, old.event_id);
+begin
+  select * into e from public.events where id = v_event_id;
+  if public.is_admin() then
+    return coalesce(new, old);
+  end if;
+  if e.deleted_at is not null then
+    raise exception '삭제된 행사입니다.' using errcode = 'P0001';
+  end if;
+  if e.rsvp_deadline is not null and now() > e.rsvp_deadline then
+    raise exception '참석 신청이 마감되었습니다.' using errcode = 'P0001';
+  end if;
+  return coalesce(new, old);
+end
+$$;
+
+create trigger event_attendees_guard
+  before insert or update or delete on public.event_attendees
+  for each row execute function public.event_attendees_guard();
+
+-- ---------------------------------------------------------------------
+-- 투표: 기간 내에만, 선택지와 투표 일치, 단일 선택 투표는 1표
+-- ---------------------------------------------------------------------
+create or replace function public.poll_votes_guard()
+returns trigger
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  p public.polls%rowtype;
+  v_poll_id uuid := coalesce(new.poll_id, old.poll_id);
+begin
+  select * into p from public.polls where id = v_poll_id;
+  if not found or p.deleted_at is not null then
+    raise exception '투표를 찾을 수 없습니다.' using errcode = 'P0001';
+  end if;
+  if now() < p.starts_at or (p.ends_at is not null and now() > p.ends_at) then
+    raise exception '투표 기간이 아닙니다.' using errcode = 'P0001';
+  end if;
+
+  if tg_op = 'INSERT' then
+    if not exists (select 1 from public.poll_options o where o.id = new.option_id and o.poll_id = new.poll_id) then
+      raise exception '이 투표의 선택지가 아닙니다.' using errcode = 'P0001';
+    end if;
+    if not p.allow_multiple and exists (
+      select 1 from public.poll_votes v where v.poll_id = new.poll_id and v.member_id = new.member_id
+    ) then
+      raise exception '이미 투표했습니다. 기존 선택을 취소한 뒤 다시 투표하세요.' using errcode = 'P0001';
+    end if;
+  end if;
+  return coalesce(new, old);
+end
+$$;
+
+create trigger poll_votes_guard
+  before insert or delete on public.poll_votes
+  for each row execute function public.poll_votes_guard();
+
+-- ---------------------------------------------------------------------
+-- 작성자/등록자 자동 기록 (인자로 받은 컬럼이 비어 있으면 현재 회원 id 로 채움)
+-- ---------------------------------------------------------------------
+create or replace function public.set_actor_column()
+returns trigger
+language plpgsql set search_path = ''
+as $$
+begin
+  if (to_jsonb(new) ->> tg_argv[0]) is null then
+    new := jsonb_populate_record(new, jsonb_build_object(tg_argv[0], public.current_member_id()));
+  end if;
+  return new;
+end
+$$;
+
+do $$
+declare
+  t text;
+  pairs text[][] := array[
+    ['member_aliases','created_by'], ['dues_types','created_by'], ['dues_policies','created_by'],
+    ['dues_assessments','created_by'], ['events','created_by'], ['payment_allocations','created_by'],
+    ['polls','created_by'], ['albums','created_by'], ['condolences','created_by'],
+    ['notices','author_id'], ['suggestions','author_id'], ['photos','uploaded_by'],
+    ['transaction_imports','uploaded_by']
+  ];
+  i int;
+begin
+  for i in 1 .. array_length(pairs, 1) loop
+    execute format(
+      'create trigger set_actor_column before insert on public.%I for each row execute function public.set_actor_column(%L)',
+      pairs[i][1], pairs[i][2]);
+  end loop;
+end
+$$;
+
+
+-- >>>>>>>>>>>>>>>>>>>> 20261217000300_rls_policies.sql
+-- =====================================================================
+-- 3/6. 행 수준 보안(RLS) 정책
+-- ---------------------------------------------------------------------
+-- 원칙
+--  * 모든 테이블에 RLS 를 켠다. 정책이 없으면 기본은 '전부 거부'.
+--  * 로그인하지 않은 사용자(anon)에게는 어떤 정책도 주지 않는다.
+--  * 승인 전(pending)/반려/탈퇴 회원은 본인 회원 행 외에는 아무것도 볼 수 없다.
+--  * 등록·수정은 관리자(최고관리자·일반관리자). 감사는 전체 조회만.
+--  * 실제 삭제(DELETE) 정책은 주지 않는다 → soft delete(deleted_at)만 가능.
+--  * (select fn()) 형태는 Postgres 가 한 번만 계산하도록 하는 성능 최적화.
+-- =====================================================================
+
+do $$
+declare t text;
+begin
+  for t in
+    select tablename from pg_tables where schemaname = 'public'
+  loop
+    execute format('alter table public.%I enable row level security', t);
+  end loop;
+end
+$$;
+
+-- 로그인하지 않은 사용자는 어떤 테이블에도 접근 불가
+revoke all on all tables in schema public from anon;
+
+-- ---------------------------------------------------------------------
+-- members
+-- ---------------------------------------------------------------------
+create policy members_select on public.members
+  for select to authenticated
+  using (user_id = (select auth.uid()) or (select public.can_view_all()));
+
+create policy members_insert_admin on public.members
+  for insert to authenticated
+  with check ((select public.is_admin()));
+
+-- 본인 행(연락처만, members_guard 트리거가 컬럼 제한) 또는 관리자
+create policy members_update on public.members
+  for update to authenticated
+  using (user_id = (select auth.uid()) or (select public.is_admin()))
+  with check (user_id = (select auth.uid()) or (select public.is_admin()));
+
+-- 일반회원이 다른 회원을 볼 때는 get_member_directory() 함수를 사용(연락처 비노출)
+
+-- ---------------------------------------------------------------------
+-- member_aliases (입금자명 별칭: 실명이 담기므로 관리자·감사만)
+-- ---------------------------------------------------------------------
+create policy member_aliases_select on public.member_aliases
+  for select to authenticated using ((select public.can_view_all()));
+create policy member_aliases_insert on public.member_aliases
+  for insert to authenticated with check ((select public.is_admin()));
+create policy member_aliases_update on public.member_aliases
+  for update to authenticated using ((select public.is_admin())) with check ((select public.is_admin()));
+create policy member_aliases_delete on public.member_aliases
+  for delete to authenticated using ((select public.is_admin()));
+
+-- ---------------------------------------------------------------------
+-- membership_roles (변경은 set_member_role() 함수로만)
+-- ---------------------------------------------------------------------
+create policy membership_roles_select on public.membership_roles
+  for select to authenticated
+  using (member_id = (select public.current_member_id()) or (select public.can_view_all()));
+
+-- ---------------------------------------------------------------------
+-- 승인 회원 전체 조회 + 관리자 등록·수정 (공통 패턴)
+-- ---------------------------------------------------------------------
+do $$
+declare t text;
+begin
+  foreach t in array array['dues_types','dues_policies','events','notices','polls','albums','photos','condolences'] loop
+    execute format($f$
+      create policy %1$s_select on public.%1$I
+        for select to authenticated
+        using (((select public.is_approved()) and deleted_at is null) or (select public.can_view_all()));
+      create policy %1$s_insert on public.%1$I
+        for insert to authenticated with check ((select public.is_admin()));
+      create policy %1$s_update on public.%1$I
+        for update to authenticated using ((select public.is_admin())) with check ((select public.is_admin()));
+    $f$, t);
+  end loop;
+end
+$$;
+
+-- 투표 선택지(투표에 표가 없을 때만 실제 삭제 가능: FK 가 막아줌)
+create policy poll_options_select on public.poll_options
+  for select to authenticated using ((select public.is_approved()));
+create policy poll_options_insert on public.poll_options
+  for insert to authenticated with check ((select public.is_admin()));
+create policy poll_options_update on public.poll_options
+  for update to authenticated using ((select public.is_admin())) with check ((select public.is_admin()));
+create policy poll_options_delete on public.poll_options
+  for delete to authenticated using ((select public.is_admin()));
+
+-- ---------------------------------------------------------------------
+-- 회비 부과: 본인 것만. 미납자 명단(다른 회원 부과 내역)은 관리자·감사만
+-- ---------------------------------------------------------------------
+create policy dues_assessments_select on public.dues_assessments
+  for select to authenticated
+  using (
+    (select public.can_view_all())
+    or ((select public.is_approved()) and deleted_at is null and member_id = (select public.current_member_id()))
+  );
+create policy dues_assessments_insert on public.dues_assessments
+  for insert to authenticated with check ((select public.is_admin()));
+create policy dues_assessments_update on public.dues_assessments
+  for update to authenticated using ((select public.is_admin())) with check ((select public.is_admin()));
+
+-- ---------------------------------------------------------------------
+-- 거래: 원본 테이블은 관리자·감사만.
+-- 일반회원은 get_transactions_public() 함수로 마스킹된 내역만 조회
+-- ---------------------------------------------------------------------
+create policy transactions_select on public.transactions
+  for select to authenticated using ((select public.can_view_all()));
+create policy transactions_insert on public.transactions
+  for insert to authenticated with check ((select public.is_admin()));
+create policy transactions_update on public.transactions
+  for update to authenticated using ((select public.is_admin())) with check ((select public.is_admin()));
+
+create policy payment_allocations_select on public.payment_allocations
+  for select to authenticated
+  using (
+    (select public.can_view_all())
+    or (
+      (select public.is_approved()) and deleted_at is null
+      and exists (
+        select 1 from public.dues_assessments a
+        where a.id = assessment_id and a.member_id = (select public.current_member_id())
+      )
+    )
+  );
+create policy payment_allocations_insert on public.payment_allocations
+  for insert to authenticated with check ((select public.is_admin()));
+create policy payment_allocations_update on public.payment_allocations
+  for update to authenticated using ((select public.is_admin())) with check ((select public.is_admin()));
+
+create policy transaction_imports_select on public.transaction_imports
+  for select to authenticated using ((select public.can_view_all()));
+create policy transaction_imports_insert on public.transaction_imports
+  for insert to authenticated with check ((select public.is_admin()));
+create policy transaction_imports_update on public.transaction_imports
+  for update to authenticated using ((select public.is_admin())) with check ((select public.is_admin()));
+
+create policy transaction_import_rows_select on public.transaction_import_rows
+  for select to authenticated using ((select public.can_view_all()));
+create policy transaction_import_rows_insert on public.transaction_import_rows
+  for insert to authenticated with check ((select public.is_admin()));
+create policy transaction_import_rows_update on public.transaction_import_rows
+  for update to authenticated using ((select public.is_admin())) with check ((select public.is_admin()));
+
+-- 결산 기간: 승인 회원 조회, 관리자 생성·수정(상태 변경은 전용 함수)
+create policy fiscal_periods_select on public.fiscal_periods
+  for select to authenticated using ((select public.is_approved()));
+create policy fiscal_periods_insert on public.fiscal_periods
+  for insert to authenticated with check ((select public.is_admin()));
+create policy fiscal_periods_update on public.fiscal_periods
+  for update to authenticated using ((select public.is_admin())) with check ((select public.is_admin()));
+
+-- ---------------------------------------------------------------------
+-- 참석 신청: 승인 회원은 본인 것만 신청·변경·취소, 관리자는 전체
+-- ---------------------------------------------------------------------
+create policy event_attendees_select on public.event_attendees
+  for select to authenticated using ((select public.is_approved()));
+create policy event_attendees_insert on public.event_attendees
+  for insert to authenticated
+  with check (
+    (select public.is_admin())
+    or ((select public.is_approved()) and member_id = (select public.current_member_id()))
+  );
+create policy event_attendees_update on public.event_attendees
+  for update to authenticated
+  using ((select public.is_admin()) or ((select public.is_approved()) and member_id = (select public.current_member_id())))
+  with check ((select public.is_admin()) or ((select public.is_approved()) and member_id = (select public.current_member_id())));
+create policy event_attendees_delete on public.event_attendees
+  for delete to authenticated
+  using ((select public.is_admin()) or ((select public.is_approved()) and member_id = (select public.current_member_id())));
+
+-- ---------------------------------------------------------------------
+-- 건의: 본인 건의 + 관리자·감사. 작성은 승인 회원, 답변은 관리자
+-- ---------------------------------------------------------------------
+create policy suggestions_select on public.suggestions
+  for select to authenticated
+  using (
+    (select public.can_view_all())
+    or ((select public.is_approved()) and deleted_at is null and author_id = (select public.current_member_id()))
+  );
+create policy suggestions_insert on public.suggestions
+  for insert to authenticated
+  with check (
+    (select public.is_approved())
+    and author_id = (select public.current_member_id())
+    and status = 'received' and answer is null and answered_by is null and deleted_at is null
+  );
+create policy suggestions_update on public.suggestions
+  for update to authenticated using ((select public.is_admin())) with check ((select public.is_admin()));
+
+-- ---------------------------------------------------------------------
+-- 투표: 본인 표만 조회(기명 투표는 관리자·감사도 조회). 결과는 get_poll_results()
+-- ---------------------------------------------------------------------
+create policy poll_votes_select on public.poll_votes
+  for select to authenticated
+  using (
+    member_id = (select public.current_member_id())
+    or (
+      (select public.can_view_all())
+      and exists (select 1 from public.polls p where p.id = poll_id and not p.is_anonymous)
+    )
+  );
+create policy poll_votes_insert on public.poll_votes
+  for insert to authenticated
+  with check ((select public.is_approved()) and member_id = (select public.current_member_id()));
+create policy poll_votes_delete on public.poll_votes
+  for delete to authenticated
+  using ((select public.is_approved()) and member_id = (select public.current_member_id()));
+
+-- ---------------------------------------------------------------------
+-- 알림: 본인 것만. 읽음 처리는 mark_notification_read()
+-- ---------------------------------------------------------------------
+create policy notifications_select on public.notifications
+  for select to authenticated using (member_id = (select public.current_member_id()));
+create policy notifications_insert on public.notifications
+  for insert to authenticated with check ((select public.is_admin()));
+create policy notifications_delete on public.notifications
+  for delete to authenticated using (member_id = (select public.current_member_id()));
+
+-- ---------------------------------------------------------------------
+-- 감사 로그: 최고관리자·감사만 조회. 쓰기는 트리거만
+-- ---------------------------------------------------------------------
+create policy audit_logs_select on public.audit_logs
+  for select to authenticated using ((select public.has_role('super_admin', 'auditor')));
+revoke insert, update, delete, truncate on public.audit_logs from authenticated;
+
+-- ---------------------------------------------------------------------
+-- 안전장치: RLS 가 꺼진 테이블이 하나라도 있으면 설치 실패
+-- ---------------------------------------------------------------------
+do $$
+declare v_missing text;
+begin
+  select string_agg(c.relname, ', ') into v_missing
+    from pg_class c join pg_namespace n on n.oid = c.relnamespace
+   where n.nspname = 'public' and c.relkind = 'r' and not c.relrowsecurity;
+  if v_missing is not null then
+    raise exception 'RLS 가 꺼진 테이블이 있습니다: %', v_missing;
+  end if;
+end
+$$;
+
+
+-- >>>>>>>>>>>>>>>>>>>> 20261217000400_auth_and_rpc.sql
+-- =====================================================================
+-- 4/6. 가입·승인·역할·탈퇴, 마스킹 조회, 결산, 회비 기준 변경 등 서버 함수(RPC)
+-- ---------------------------------------------------------------------
+-- 모든 함수는 첫 줄에서 권한을 직접 확인합니다(security definer 이므로 RLS 를 우회하기 때문).
+-- =====================================================================
+
+-- ---------------------------------------------------------------------
+-- 가입: auth.users 에 계정이 생기면 승인 대기 회원 행을 만든다
+-- 개인정보 수집·이용 동의가 없으면 가입 자체를 거부(서버 측 강제)
+-- ---------------------------------------------------------------------
+create or replace function public.handle_new_user()
+returns trigger
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  meta jsonb := coalesce(new.raw_user_meta_data, '{}'::jsonb);
+begin
+  if coalesce(meta ->> 'privacy_consent', '') <> 'true' then
+    raise exception '개인정보 수집·이용 동의가 필요합니다.' using errcode = 'P0001';
+  end if;
+
+  perform set_config('app.member_rpc', 'on', true);
+  insert into public.members
+    (user_id, name, email, phone, cohort, class_name, status, privacy_consent_at, privacy_consent_version)
+  values (
+    new.id,
+    coalesce(nullif(btrim(meta ->> 'name'), ''), split_part(new.email, '@', 1)),
+    new.email,
+    nullif(btrim(meta ->> 'phone'), ''),
+    nullif(btrim(meta ->> 'cohort'), ''),
+    nullif(btrim(meta ->> 'class_name'), ''),
+    'pending',
+    now(),
+    coalesce(nullif(meta ->> 'privacy_consent_version', ''), 'v1')
+  );
+  perform set_config('app.member_rpc', 'off', true);
+  return new;
+end
+$$;
+
+drop trigger if exists on_auth_user_created on auth.users;
+create trigger on_auth_user_created
+  after insert on auth.users
+  for each row execute function public.handle_new_user();
+
+-- ---------------------------------------------------------------------
+-- 내부: 회원 익명화(탈퇴). 개인정보는 지우고 회계 기록은 '탈퇴회원-XXXXXX' 로 남김
+-- ---------------------------------------------------------------------
+create or replace function public._redact_personal(p jsonb)
+returns jsonb
+language sql immutable set search_path = ''
+as $$
+  select case when p is null then null
+    else (p - array['name','email','phone','address','company','job_title','bank_name','bank_account',
+                    'counterparty_name','counterparty_account','alias','raw','rejected_reason'])
+         || jsonb_build_object('redacted', true)
+  end
+$$;
+
+create or replace function public._anonymize_member(p_member_id uuid, p_delete_auth_user boolean)
+returns void
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  m public.members%rowtype;
+  v_label text;
+begin
+  select * into m from public.members where id = p_member_id for update;
+  if not found then
+    raise exception '회원을 찾을 수 없습니다.' using errcode = 'P0001';
+  end if;
+  if m.anonymized_at is not null then
+    return;
+  end if;
+
+  if exists (select 1 from public.membership_roles r where r.member_id = p_member_id and r.role = 'super_admin')
+     and (select count(*) from public.membership_roles r
+            join public.members x on x.id = r.member_id
+           where r.role = 'super_admin' and x.status = 'approved') <= 1 then
+    raise exception '마지막 최고관리자는 탈퇴할 수 없습니다. 다른 회원을 최고관리자로 지정한 뒤 탈퇴하세요.'
+      using errcode = 'P0001';
+  end if;
+
+  v_label := '탈퇴회원-' || upper(left(replace(p_member_id::text, '-', ''), 6));
+
+  perform set_config('app.member_rpc', 'on', true);
+  perform set_config('app.anonymizing', 'on', true);
+
+  -- 1) 회계 기록: 금액·일시·잔액은 보존, 이름·계좌만 익명화 (결산 확정 기간도 이 변경만 허용)
+  update public.transactions
+     set counterparty_name = v_label, counterparty_account = null
+   where member_id = p_member_id;
+
+  update public.transaction_import_rows r
+     set counterparty_name = v_label, raw = null
+   where r.transaction_id in (select t.id from public.transactions t where t.member_id = p_member_id);
+
+  -- 2) 개인정보가 담긴 부가 데이터 파기
+  delete from public.member_aliases where member_id = p_member_id;
+  delete from public.notifications where member_id = p_member_id;
+  update public.membership_roles set role = 'member' where member_id = p_member_id;
+
+  -- 3) 회원 행 익명화
+  update public.members
+     set name = v_label, email = null, phone = null, address = null, company = null, job_title = null,
+         bank_name = null, bank_account = null, rejected_reason = null,
+         user_id = null, status = 'withdrawn', withdrawn_at = coalesce(withdrawn_at, now()), anonymized_at = now()
+   where id = p_member_id;
+
+  -- 4) 감사 로그에 남아 있는 개인정보 제거(금액 등 회계 정보는 유지)
+  perform set_config('app.audit_redact', 'on', true);
+  update public.audit_logs l
+     set old_data = public._redact_personal(l.old_data),
+         new_data = public._redact_personal(l.new_data)
+   where (l.table_name in ('members', 'membership_roles') and
+            (l.record_id = p_member_id::text or l.old_data ->> 'member_id' = p_member_id::text))
+      or (l.table_name in ('member_aliases', 'transactions') and
+            (l.old_data ->> 'member_id' = p_member_id::text or l.new_data ->> 'member_id' = p_member_id::text));
+  perform set_config('app.audit_redact', 'off', true);
+
+  perform set_config('app.anonymizing', 'off', true);
+  perform set_config('app.member_rpc', 'off', true);
+
+  -- 5) 로그인 계정 삭제
+  if p_delete_auth_user and m.user_id is not null then
+    delete from auth.users where id = m.user_id;
+  end if;
+end
+$$;
+
+-- 대시보드에서 auth 사용자를 직접 지운 경우에도 개인정보 파기·익명화가 일어나도록
+create or replace function public.handle_deleted_user()
+returns trigger
+language plpgsql security definer set search_path = ''
+as $$
+declare v_member_id uuid;
+begin
+  select id into v_member_id from public.members where user_id = old.id;
+  if v_member_id is not null then
+    perform public._anonymize_member(v_member_id, false);
+  end if;
+  return old;
+end
+$$;
+
+drop trigger if exists on_auth_user_deleted on auth.users;
+create trigger on_auth_user_deleted
+  before delete on auth.users
+  for each row execute function public.handle_deleted_user();
+
+-- 본인 탈퇴
+create or replace function public.withdraw_membership()
+returns void
+language plpgsql security definer set search_path = ''
+as $$
+declare v_member_id uuid := public.current_member_id();
+begin
+  if v_member_id is null then
+    raise exception '회원 정보를 찾을 수 없습니다.' using errcode = '42501';
+  end if;
+  perform public._anonymize_member(v_member_id, true);
+end
+$$;
+
+-- 관리자가 탈퇴 처리
+create or replace function public.admin_withdraw_member(p_member_id uuid)
+returns void
+language plpgsql security definer set search_path = ''
+as $$
+begin
+  if not public.is_admin() then
+    raise exception '관리자만 탈퇴 처리할 수 있습니다.' using errcode = '42501';
+  end if;
+  perform public._anonymize_member(p_member_id, true);
+end
+$$;
+
+-- ---------------------------------------------------------------------
+-- 승인 / 반려
+-- ---------------------------------------------------------------------
+create or replace function public.approve_member(p_member_id uuid)
+returns void
+language plpgsql security definer set search_path = ''
+as $$
+begin
+  if not public.is_admin() then
+    raise exception '관리자만 승인할 수 있습니다.' using errcode = '42501';
+  end if;
+
+  perform set_config('app.member_rpc', 'on', true);
+  update public.members
+     set status = 'approved', approved_at = now(), approved_by = public.current_member_id(),
+         rejected_at = null, rejected_reason = null
+   where id = p_member_id and status in ('pending', 'rejected') and deleted_at is null;
+  if not found then
+    raise exception '승인 대기(또는 반려) 상태의 회원이 아닙니다.' using errcode = 'P0001';
+  end if;
+  perform set_config('app.member_rpc', 'off', true);
+
+  insert into public.membership_roles (member_id, role, granted_by)
+  values (p_member_id, 'member', public.current_member_id())
+  on conflict (member_id) do nothing;
+
+  insert into public.notifications (member_id, title, body, link)
+  values (p_member_id, '가입이 승인되었습니다', '이제 동창회 플랫폼의 모든 메뉴를 이용할 수 있습니다.', '/');
+end
+$$;
+
+create or replace function public.reject_member(p_member_id uuid, p_reason text default null)
+returns void
+language plpgsql security definer set search_path = ''
+as $$
+begin
+  if not public.is_admin() then
+    raise exception '관리자만 반려할 수 있습니다.' using errcode = '42501';
+  end if;
+
+  perform set_config('app.member_rpc', 'on', true);
+  update public.members
+     set status = 'rejected', rejected_at = now(), rejected_reason = nullif(btrim(p_reason), '')
+   where id = p_member_id and status = 'pending' and deleted_at is null;
+  if not found then
+    raise exception '승인 대기 상태의 회원이 아닙니다.' using errcode = 'P0001';
+  end if;
+  perform set_config('app.member_rpc', 'off', true);
+end
+$$;
+
+-- ---------------------------------------------------------------------
+-- 역할 지정(최고관리자 전용). 마지막 최고관리자는 강등 불가
+-- ---------------------------------------------------------------------
+create or replace function public.set_member_role(p_member_id uuid, p_role public.app_role)
+returns void
+language plpgsql security definer set search_path = ''
+as $$
+declare v_current public.app_role;
+begin
+  if not public.is_super_admin() then
+    raise exception '최고관리자만 역할을 지정할 수 있습니다.' using errcode = '42501';
+  end if;
+
+  if not exists (select 1 from public.members where id = p_member_id and status = 'approved' and deleted_at is null) then
+    raise exception '승인된 회원에게만 역할을 지정할 수 있습니다.' using errcode = 'P0001';
+  end if;
+
+  select role into v_current from public.membership_roles where member_id = p_member_id;
+
+  if v_current = 'super_admin' and p_role <> 'super_admin'
+     and (select count(*) from public.membership_roles r
+            join public.members m on m.id = r.member_id
+           where r.role = 'super_admin' and m.status = 'approved') <= 1 then
+    raise exception '최고관리자가 최소 1명은 있어야 합니다.' using errcode = 'P0001';
+  end if;
+
+  insert into public.membership_roles (member_id, role, granted_by, granted_at)
+  values (p_member_id, p_role, public.current_member_id(), now())
+  on conflict (member_id) do update
+    set role = excluded.role, granted_by = excluded.granted_by, granted_at = excluded.granted_at;
+end
+$$;
+
+-- 첫 최고관리자 지정: Supabase SQL Editor 에서만 실행(앱에서는 호출 불가)
+-- 최고관리자가 이미 있으면 동작하지 않음
+create or replace function public.bootstrap_super_admin(p_email text)
+returns text
+language plpgsql security definer set search_path = ''
+as $$
+declare v_member_id uuid;
+begin
+  if exists (
+    select 1 from public.membership_roles r join public.members m on m.id = r.member_id
+     where r.role = 'super_admin' and m.status = 'approved'
+  ) then
+    raise exception '이미 최고관리자가 있습니다. 앱의 [관리자 설정 > 역할 관리]에서 지정하세요.';
+  end if;
+
+  select id into v_member_id
+    from public.members
+   where lower(email) = lower(btrim(p_email)) and deleted_at is null and status <> 'withdrawn'
+   order by created_at
+   limit 1;
+  if v_member_id is null then
+    raise exception '% 로 가입한 회원이 없습니다. 먼저 앱에서 회원가입을 해주세요.', p_email;
+  end if;
+
+  perform set_config('app.member_rpc', 'on', true);
+  update public.members
+     set status = 'approved', approved_at = coalesce(approved_at, now()), rejected_at = null, rejected_reason = null
+   where id = v_member_id;
+  perform set_config('app.member_rpc', 'off', true);
+
+  insert into public.membership_roles (member_id, role)
+  values (v_member_id, 'super_admin')
+  on conflict (member_id) do update set role = 'super_admin', granted_at = now();
+
+  return p_email || ' 님이 최고관리자로 지정되었습니다.';
+end
+$$;
+
+-- ---------------------------------------------------------------------
+-- 회원 명부: 승인 회원 누구나. 연락처는 본인·관리자·감사에게만 보임
+-- ---------------------------------------------------------------------
+create or replace function public.get_member_directory()
+returns table (
+  id uuid,
+  name text,
+  cohort text,
+  class_name text,
+  company text,
+  job_title text,
+  phone text,
+  email text,
+  role public.app_role,
+  is_me boolean
+)
+language sql stable security definer set search_path = ''
+as $$
+  with me as (
+    select public.is_approved() as approved, public.can_view_all() as staff, auth.uid() as uid
+  )
+  select m.id, m.name, m.cohort, m.class_name, m.company, m.job_title,
+         case when me.staff or m.user_id = me.uid then m.phone end,
+         case when me.staff or m.user_id = me.uid then m.email end,
+         coalesce(r.role, 'member'::public.app_role),
+         coalesce(m.user_id = me.uid, false)
+    from public.members m
+    cross join me
+    left join public.membership_roles r on r.member_id = m.id
+   where me.approved
+     and m.status = 'approved'
+     and m.deleted_at is null
+   order by m.cohort nulls last, m.name
+$$;
+
+-- ---------------------------------------------------------------------
+-- 수입·지출 공개 내역: 승인 회원 누구나.
+-- 일반회원에게는 다른 사람의 입금자명을 마스킹(홍*동), 계좌번호·메모는 제외
+-- ---------------------------------------------------------------------
+create or replace function public.get_transactions_public(p_from date default null, p_to date default null)
+returns table (
+  id uuid,
+  occurred_at timestamptz,
+  direction public.txn_direction,
+  amount bigint,
+  counterparty_name text,
+  balance_after bigint,
+  category text,
+  description text,
+  event_id uuid,
+  source public.txn_source,
+  corrects_transaction_id uuid,
+  is_mine boolean
+)
+language sql stable security definer set search_path = ''
+as $$
+  with me as (
+    select public.is_approved() as approved, public.can_view_all() as staff, public.current_member_id() as mid
+  )
+  select t.id, t.occurred_at, t.direction, t.amount,
+         case when me.staff or t.member_id = me.mid then t.counterparty_name
+              else public.mask_name(t.counterparty_name) end,
+         t.balance_after, t.category, t.description, t.event_id, t.source, t.corrects_transaction_id,
+         coalesce(t.member_id = me.mid, false)
+    from public.transactions t
+    cross join me
+   where me.approved
+     and t.deleted_at is null
+     and (p_from is null or public.kst_date(t.occurred_at) >= p_from)
+     and (p_to is null or public.kst_date(t.occurred_at) <= p_to)
+   order by t.occurred_at desc
+$$;
+
+-- ---------------------------------------------------------------------
+-- 투표 결과(집계만)
+-- ---------------------------------------------------------------------
+create or replace function public.get_poll_results(p_poll_id uuid)
+returns table (option_id uuid, label text, sort_order int, votes bigint)
+language sql stable security definer set search_path = ''
+as $$
+  select o.id, o.label, o.sort_order, count(v.id)
+    from public.poll_options o
+    join public.polls p on p.id = o.poll_id and p.deleted_at is null
+    left join public.poll_votes v on v.option_id = o.id
+   where o.poll_id = p_poll_id and public.is_approved()
+   group by o.id, o.label, o.sort_order
+   order by o.sort_order, o.label
+$$;
+
+-- 알림 읽음 처리
+create or replace function public.mark_notification_read(p_notification_id uuid)
+returns void
+language sql security definer set search_path = ''
+as $$
+  update public.notifications
+     set read_at = coalesce(read_at, now())
+   where id = p_notification_id and member_id = public.current_member_id()
+$$;
+
+-- ---------------------------------------------------------------------
+-- 회비 기준 변경: 기존 기준은 보존(superseded), 새 버전 추가
+-- ---------------------------------------------------------------------
+create or replace function public.revise_dues_policy(
+  p_dues_type_id uuid,
+  p_fiscal_year int,
+  p_amount bigint,
+  p_due_date date default null,
+  p_change_reason text default null,
+  p_note text default null
+)
+returns uuid
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  v_old public.dues_policies%rowtype;
+  v_new_id uuid;
+begin
+  if not public.is_admin() then
+    raise exception '관리자만 회비 기준을 바꿀 수 있습니다.' using errcode = '42501';
+  end if;
+
+  select * into v_old from public.dues_policies
+   where dues_type_id = p_dues_type_id and fiscal_year = p_fiscal_year
+     and superseded_at is null and deleted_at is null
+   for update;
+
+  if found then
+    update public.dues_policies set superseded_at = now() where id = v_old.id;
+  end if;
+
+  insert into public.dues_policies
+    (dues_type_id, fiscal_year, amount, due_date, change_reason, note, version, created_by)
+  values
+    (p_dues_type_id, p_fiscal_year, p_amount, p_due_date, p_change_reason, p_note,
+     coalesce(v_old.version, 0) + 1, public.current_member_id())
+  returning id into v_new_id;
+
+  if v_old.id is not null then
+    update public.dues_policies set superseded_by = v_new_id where id = v_old.id;
+  end if;
+  return v_new_id;
+end
+$$;
+
+-- ---------------------------------------------------------------------
+-- 정정 거래: 확정된 거래는 고치지 않고, 현재 기간에 정정 거래를 추가
+-- ---------------------------------------------------------------------
+create or replace function public.create_correction_transaction(
+  p_original_id uuid,
+  p_direction public.txn_direction,
+  p_amount bigint,
+  p_description text,
+  p_occurred_at timestamptz default now()
+)
+returns uuid
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  o public.transactions%rowtype;
+  v_id uuid;
+begin
+  if not public.is_admin() then
+    raise exception '관리자만 정정 거래를 등록할 수 있습니다.' using errcode = '42501';
+  end if;
+  if coalesce(btrim(p_description), '') = '' then
+    raise exception '정정 사유를 입력하세요.' using errcode = 'P0001';
+  end if;
+
+  select * into o from public.transactions where id = p_original_id;
+  if not found then
+    raise exception '원거래를 찾을 수 없습니다.' using errcode = 'P0001';
+  end if;
+
+  insert into public.transactions
+    (occurred_at, direction, amount, counterparty_name, category, description, member_id, event_id,
+     source, corrects_transaction_id, created_by)
+  values
+    (p_occurred_at, p_direction, p_amount, o.counterparty_name, o.category, p_description, o.member_id, o.event_id,
+     'correction', o.id, public.current_member_id())
+  returning id into v_id;
+  return v_id;
+end
+$$;
+
+-- ---------------------------------------------------------------------
+-- 결산: 관리자가 요청 → 감사가 승인(확정). 요청 시점부터 해당 기간 거래 잠김
+-- ---------------------------------------------------------------------
+create or replace function public.request_fiscal_close(p_period_id uuid)
+returns void
+language plpgsql security definer set search_path = ''
+as $$
+declare f public.fiscal_periods%rowtype;
+begin
+  if not public.is_admin() then
+    raise exception '관리자만 결산을 요청할 수 있습니다.' using errcode = '42501';
+  end if;
+  select * into f from public.fiscal_periods where id = p_period_id for update;
+  if not found or f.status <> 'open' then
+    raise exception '진행 중(open)인 결산 기간이 아닙니다.' using errcode = 'P0001';
+  end if;
+
+  perform set_config('app.fiscal_rpc', 'on', true);
+  update public.fiscal_periods
+     set status = 'pending_approval',
+         requested_by = public.current_member_id(),
+         requested_at = now(),
+         summary = (
+           select jsonb_build_object(
+             'income_total',  coalesce(sum(amount) filter (where direction = 'income'), 0),
+             'expense_total', coalesce(sum(amount) filter (where direction = 'expense'), 0),
+             'transaction_count', count(*),
+             'computed_at', now()
+           )
+           from public.transactions t
+           where t.deleted_at is null
+             and public.kst_date(t.occurred_at) between f.start_date and f.end_date
+         )
+   where id = p_period_id;
+  perform set_config('app.fiscal_rpc', 'off', true);
+end
+$$;
+
+create or replace function public.cancel_fiscal_close(p_period_id uuid, p_reason text default null)
+returns void
+language plpgsql security definer set search_path = ''
+as $$
+begin
+  if not (public.is_admin() or public.is_auditor()) then
+    raise exception '관리자 또는 감사만 결산 요청을 취소(반려)할 수 있습니다.' using errcode = '42501';
+  end if;
+  perform set_config('app.fiscal_rpc', 'on', true);
+  update public.fiscal_periods
+     set status = 'open', approval_note = nullif(btrim(p_reason), ''),
+         requested_by = null, requested_at = null
+   where id = p_period_id and status = 'pending_approval';
+  if not found then
+    raise exception '승인 대기 중인 결산이 아닙니다.' using errcode = 'P0001';
+  end if;
+  perform set_config('app.fiscal_rpc', 'off', true);
+end
+$$;
+
+create or replace function public.approve_fiscal_close(p_period_id uuid, p_note text default null)
+returns void
+language plpgsql security definer set search_path = ''
+as $$
+begin
+  if not public.is_auditor() then
+    raise exception '감사만 결산을 승인(확정)할 수 있습니다.' using errcode = '42501';
+  end if;
+  perform set_config('app.fiscal_rpc', 'on', true);
+  update public.fiscal_periods
+     set status = 'closed', approved_by = public.current_member_id(), approved_at = now(),
+         approval_note = nullif(btrim(p_note), '')
+   where id = p_period_id and status = 'pending_approval';
+  if not found then
+    raise exception '승인 대기 중인 결산이 아닙니다.' using errcode = 'P0001';
+  end if;
+  perform set_config('app.fiscal_rpc', 'off', true);
+end
+$$;
+
+-- ---------------------------------------------------------------------
+-- 함수 실행 권한
+-- ---------------------------------------------------------------------
+-- 로그인하지 않은 사용자는 어떤 함수도 실행 불가
+revoke execute on all functions in schema public from public, anon;
+grant execute on all functions in schema public to authenticated;
+
+-- 내부 전용 / SQL Editor 전용 함수는 앱에서 호출 불가
+revoke execute on function public._anonymize_member(uuid, boolean) from authenticated;
+revoke execute on function public._redact_personal(jsonb) from authenticated;
+revoke execute on function public.bootstrap_super_admin(text) from authenticated;
+revoke execute on function public.handle_new_user() from authenticated;
+revoke execute on function public.handle_deleted_user() from authenticated;
+
+
+-- >>>>>>>>>>>>>>>>>>>> 20261217000500_storage.sql
+-- =====================================================================
+-- 5/6. 파일 저장소(Storage) 버킷과 접근 정책
+-- ---------------------------------------------------------------------
+--  photos   : 사진첩 사진. 승인 회원 조회, 관리자 업로드·수정·삭제
+--  receipts : 영수증·증빙. 관리자·감사 조회, 관리자 업로드
+--  imports  : 은행 거래내역 CSV 원본. 관리자·감사 조회, 관리자 업로드
+-- 모든 버킷은 비공개(public = false)이며, 앱은 서명된 URL 로만 파일을 보여줍니다.
+-- =====================================================================
+
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values
+  ('photos',   'photos',   false, 10485760, array['image/jpeg','image/png','image/webp','image/heic','image/gif']),
+  ('receipts', 'receipts', false, 10485760, array['image/jpeg','image/png','image/webp','image/heic','application/pdf']),
+  ('imports',  'imports',  false, 5242880,  array['text/csv','text/plain','application/vnd.ms-excel',
+                                                   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'])
+on conflict (id) do nothing;
+
+drop policy if exists "photos: approved members read" on storage.objects;
+drop policy if exists "photos: admins insert" on storage.objects;
+drop policy if exists "photos: admins update" on storage.objects;
+drop policy if exists "photos: admins delete" on storage.objects;
+drop policy if exists "finance files: staff read" on storage.objects;
+drop policy if exists "finance files: admins insert" on storage.objects;
+drop policy if exists "finance files: admins update" on storage.objects;
+
+create policy "photos: approved members read" on storage.objects
+  for select to authenticated
+  using (bucket_id = 'photos' and (select public.is_approved()));
+
+create policy "photos: admins insert" on storage.objects
+  for insert to authenticated
+  with check (bucket_id = 'photos' and (select public.is_admin()));
+
+create policy "photos: admins update" on storage.objects
+  for update to authenticated
+  using (bucket_id = 'photos' and (select public.is_admin()))
+  with check (bucket_id = 'photos' and (select public.is_admin()));
+
+create policy "photos: admins delete" on storage.objects
+  for delete to authenticated
+  using (bucket_id = 'photos' and (select public.is_admin()));
+
+-- 영수증·CSV 원본은 회계 증빙이므로 삭제 정책을 두지 않음
+create policy "finance files: staff read" on storage.objects
+  for select to authenticated
+  using (bucket_id in ('receipts', 'imports') and (select public.can_view_all()));
+
+create policy "finance files: admins insert" on storage.objects
+  for insert to authenticated
+  with check (bucket_id in ('receipts', 'imports') and (select public.is_admin()));
+
+create policy "finance files: admins update" on storage.objects
+  for update to authenticated
+  using (bucket_id in ('receipts', 'imports') and (select public.is_admin()))
+  with check (bucket_id in ('receipts', 'imports') and (select public.is_admin()));
+
+
+-- >>>>>>>>>>>>>>>>>>>> 20261217000600_seed.sql
+-- =====================================================================
+-- 6/6. 기본 데이터
+-- =====================================================================
+
+-- 기본 회비 종류 (앱의 회비 메뉴에서 수정·추가 가능)
+insert into public.dues_types (code, name, description, is_recurring, sort_order)
+values
+  ('annual',     '연회비',   '매년 정기적으로 내는 회비', true,  1),
+  ('special',    '특별회비', '총회·행사 등 특별한 목적으로 걷는 회비', false, 2),
+  ('condolence', '경조회비', '경조사 지원을 위한 적립 회비', true,  3)
+on conflict (code) do nothing;
+
+
+commit;
+
+select '설치 완료: 테이블 ' || count(*) || '개' as result from pg_tables where schemaname = 'public';

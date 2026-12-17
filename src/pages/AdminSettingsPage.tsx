@@ -1,0 +1,246 @@
+import { useCallback, useEffect, useState } from 'react'
+import { supabase } from '../lib/supabase'
+import { useAuth } from '../lib/auth'
+import { hasPermission, ROLE_DESCRIPTION, ROLE_LABEL } from '../lib/roles'
+import { errorMessage, formatDateTime } from '../lib/format'
+import type { AppRole, Member } from '../lib/types'
+import { AdminButton } from '../components/AdminButton'
+
+type Tab = 'approval' | 'roles'
+
+export function AdminSettingsPage() {
+  const { role } = useAuth()
+  const [tab, setTab] = useState<Tab>('approval')
+  const isStaff = hasPermission(role, 'staff')
+
+  return (
+    <div className="page">
+      {!isStaff && (
+        <div className="alert alert-warn">
+          🔒 관리자 전용 메뉴입니다. 일반회원은 조회·변경 권한이 없어 목록이 비어 보입니다.
+        </div>
+      )}
+      <div className="tabs" role="tablist">
+        <button type="button" role="tab" aria-selected={tab === 'approval'} className={tab === 'approval' ? 'active' : ''} onClick={() => setTab('approval')}>
+          가입 승인
+        </button>
+        <button type="button" role="tab" aria-selected={tab === 'roles'} className={tab === 'roles' ? 'active' : ''} onClick={() => setTab('roles')}>
+          역할 관리
+        </button>
+      </div>
+      {tab === 'approval' ? <ApprovalTab /> : <RolesTab />}
+    </div>
+  )
+}
+
+function ApprovalTab() {
+  const [rows, setRows] = useState<Member[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [busyId, setBusyId] = useState<string | null>(null)
+
+  const load = useCallback(async () => {
+    setLoading(true)
+    // RLS: 관리자·감사만 다른 회원의 행을 볼 수 있다(일반회원은 빈 목록)
+    const { data, error } = await supabase
+      .from('members')
+      .select('*')
+      .in('status', ['pending', 'rejected'])
+      .is('deleted_at', null)
+      .order('created_at', { ascending: true })
+    setLoading(false)
+    if (error) return setError(errorMessage(error))
+    setRows((data as Member[]) ?? [])
+  }, [])
+
+  useEffect(() => {
+    void load()
+  }, [load])
+
+  async function approve(m: Member) {
+    if (!confirm(`${m.name} 님의 가입을 승인할까요?`)) return
+    setBusyId(m.id)
+    setError(null)
+    const { error } = await supabase.rpc('approve_member', { p_member_id: m.id })
+    setBusyId(null)
+    if (error) return setError(errorMessage(error))
+    void load()
+  }
+
+  async function reject(m: Member) {
+    const reason = prompt(`${m.name} 님의 가입을 반려합니다. 사유를 입력하세요(신청자에게 보입니다).`)
+    if (reason === null) return
+    setBusyId(m.id)
+    setError(null)
+    const { error } = await supabase.rpc('reject_member', { p_member_id: m.id, p_reason: reason })
+    setBusyId(null)
+    if (error) return setError(errorMessage(error))
+    void load()
+  }
+
+  const pending = rows.filter((r) => r.status === 'pending')
+  const rejected = rows.filter((r) => r.status === 'rejected')
+
+  return (
+    <>
+      {error && <div className="alert alert-error">{error}</div>}
+      <section className="card">
+        <h3>승인 대기 {loading ? '' : `${pending.length}명`}</h3>
+        {loading ? <p className="muted">불러오는 중…</p> : pending.length === 0 ? (
+          <p className="muted">승인 대기 중인 신청이 없습니다.</p>
+        ) : (
+          <ul className="list">
+            {pending.map((m) => (
+              <li key={m.id} className="list-item list-item-wrap">
+                <div>
+                  <b>{m.name}</b> <span className="muted">{[m.cohort, m.class_name].filter(Boolean).join(' · ')}</span>
+                  <div className="muted small">{m.email} {m.phone && `· ${m.phone}`}</div>
+                  <div className="muted small">
+                    신청 {formatDateTime(m.created_at)} · 개인정보 동의 {m.privacy_consent_at ? formatDateTime(m.privacy_consent_at) : '없음'}
+                  </div>
+                </div>
+                <div className="btn-row">
+                  <AdminButton onClick={() => approve(m)} disabled={busyId === m.id}>승인</AdminButton>
+                  <AdminButton variant="danger" onClick={() => reject(m)} disabled={busyId === m.id}>반려</AdminButton>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      {rejected.length > 0 && (
+        <section className="card">
+          <h3>반려된 신청 {rejected.length}명</h3>
+          <ul className="list">
+            {rejected.map((m) => (
+              <li key={m.id} className="list-item list-item-wrap">
+                <div>
+                  <b>{m.name}</b> <span className="muted">{[m.cohort, m.class_name].filter(Boolean).join(' · ')}</span>
+                  <div className="muted small">{m.email} · 반려 {formatDateTime(m.rejected_at)}</div>
+                  <div className="small">사유: {m.rejected_reason || '-'}</div>
+                </div>
+                <AdminButton variant="secondary" onClick={() => approve(m)} disabled={busyId === m.id}>다시 승인</AdminButton>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </>
+  )
+}
+
+interface RoleRow {
+  id: string
+  name: string
+  email: string | null
+  cohort: string | null
+  user_id: string | null
+  membership_roles: { role: AppRole } | null
+}
+
+const ROLE_OPTIONS: AppRole[] = ['member', 'admin', 'auditor', 'super_admin']
+
+function RolesTab() {
+  const { member: me, role: myRole, refresh } = useAuth()
+  const [rows, setRows] = useState<RoleRow[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [info, setInfo] = useState<string | null>(null)
+  const canAssign = hasPermission(myRole, 'super_admin')
+
+  const load = useCallback(async () => {
+    setLoading(true)
+    const { data, error } = await supabase
+      .from('members')
+      .select('id, name, email, cohort, user_id, membership_roles!membership_roles_member_id_fkey(role)')
+      .eq('status', 'approved')
+      .is('deleted_at', null)
+      .order('name')
+    setLoading(false)
+    if (error) return setError(errorMessage(error))
+    setRows((data as unknown as RoleRow[]) ?? [])
+  }, [])
+
+  useEffect(() => {
+    void load()
+  }, [load])
+
+  async function changeRole(r: RoleRow, role: AppRole) {
+    if (!confirm(`${r.name} 님의 역할을 "${ROLE_LABEL[role]}"(으)로 바꿀까요?`)) return
+    setError(null)
+    setInfo(null)
+    const { error } = await supabase.rpc('set_member_role', { p_member_id: r.id, p_role: role })
+    if (error) return setError(errorMessage(error))
+    setInfo(`${r.name} 님의 역할을 ${ROLE_LABEL[role]}(으)로 변경했습니다.`)
+    if (r.id === me?.id) await refresh()
+    void load()
+  }
+
+  async function withdraw(r: RoleRow) {
+    const ok = prompt(
+      `${r.name} 님을 탈퇴 처리합니다.\n개인정보는 즉시 파기되고 회계 기록은 익명화되어 남습니다. 되돌릴 수 없습니다.\n계속하려면 "탈퇴" 라고 입력하세요.`,
+    )
+    if (ok !== '탈퇴') return
+    setError(null)
+    const { error } = await supabase.rpc('admin_withdraw_member', { p_member_id: r.id })
+    if (error) return setError(errorMessage(error))
+    setInfo(`${r.name} 님을 탈퇴 처리했습니다.`)
+    void load()
+  }
+
+  return (
+    <>
+      <section className="card">
+        <h3>역할 안내</h3>
+        <dl className="kv">
+          {ROLE_OPTIONS.map((r) => (
+            <div key={r} className="kv-row">
+              <dt>{ROLE_LABEL[r]}</dt>
+              <dd>{ROLE_DESCRIPTION[r]}</dd>
+            </div>
+          ))}
+        </dl>
+        {!canAssign && <p className="muted small">역할 지정은 최고관리자만 할 수 있습니다.</p>}
+      </section>
+
+      {error && <div className="alert alert-error">{error}</div>}
+      {info && <div className="alert alert-info">{info}</div>}
+
+      <section className="card">
+        <h3>회원 역할 {loading ? '' : `${rows.length}명`}</h3>
+        {loading ? <p className="muted">불러오는 중…</p> : rows.length === 0 ? (
+          <p className="muted">표시할 회원이 없습니다.</p>
+        ) : (
+          <ul className="list">
+            {rows.map((r) => {
+              const current = r.membership_roles?.role ?? 'member'
+              return (
+                <li key={r.id} className="list-item list-item-wrap">
+                  <div>
+                    <b>{r.name}</b> {r.id === me?.id && <span className="badge">나</span>}
+                    <div className="muted small">{[r.cohort, r.email ?? (r.user_id ? '' : '오프라인 회원')].filter(Boolean).join(' · ')}</div>
+                  </div>
+                  <div className="btn-row">
+                    <select
+                      aria-label={`${r.name} 역할`}
+                      value={current}
+                      disabled={!canAssign || !r.user_id}
+                      onChange={(e) => changeRole(r, e.target.value as AppRole)}
+                    >
+                      {ROLE_OPTIONS.map((o) => <option key={o} value={o}>{ROLE_LABEL[o]}</option>)}
+                    </select>
+                    {!canAssign && <span className="lock-badge">🔒 최고관리자 전용</span>}
+                    <AdminButton variant="danger" className="btn-sm" onClick={() => withdraw(r)} disabled={r.id === me?.id}>
+                      탈퇴 처리
+                    </AdminButton>
+                  </div>
+                </li>
+              )
+            })}
+          </ul>
+        )}
+      </section>
+    </>
+  )
+}
