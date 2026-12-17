@@ -497,3 +497,5 @@ i.ms-cell { width: 14px; min-height: 14px; vertical-align: -2px; }
 .settlement { margin-top: 12px; padding: 12px; border-radius: 10px; background: var(--bg); }
 .settlement .kv { margin-bottom: 8px; }
 .list.compact .list-item { padding: 6px 0; gap: 8px; }
+.setup-check { border: 2px solid #f0d27a; background: #fffbeb; }
+.setup-check ol { margin: 8px 0 0; padding-left: 20px; display: grid; gap: 8px; }

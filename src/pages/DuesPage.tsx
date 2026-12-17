@@ -137,7 +137,7 @@ function DuesStatus() {
       <div className="toolbar">
         <YearPicker year={year} onChange={setYear} />
       </div>
-      <MonthPicker month={month} onChange={setMonth} />
+      {seeAll && <MonthPicker month={month} onChange={setMonth} />}
       {error && <div className="alert alert-error">{error}</div>}
 
       <section className="card">

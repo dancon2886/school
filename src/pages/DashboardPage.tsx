@@ -8,6 +8,7 @@ import { formatDate, formatDateTime, formatWon } from '../lib/format'
 import { formatEventTime } from '../lib/datetime'
 import type { NotificationRow } from '../lib/types'
 import { RoleBadge } from '../components/RoleBadge'
+import { SetupCheck } from '../components/SetupCheck'
 import { useMenuSettings } from '../lib/menuSettings'
 import { currentMonth, currentYear, type DuesType } from '../lib/dues'
 
@@ -87,6 +88,8 @@ export function DashboardPage() {
           {role && <p className="muted small">{ROLE_DESCRIPTION[role]}</p>}
         </div>
       </section>
+
+      {isAdmin && <SetupCheck />}
 
       {isAdmin && duesTodo.length > 0 && (
         <Link to="/admin?tab=dues" className="alert alert-warn todo-banner">
