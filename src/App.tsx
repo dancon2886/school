@@ -20,6 +20,8 @@ import { SuggestionsPage } from './pages/SuggestionsPage'
 import { PollsPage } from './pages/PollsPage'
 import { CondolencesPage } from './pages/CondolencesPage'
 import { AlbumsPage } from './pages/AlbumsPage'
+import { DuesPage } from './pages/DuesPage'
+import { FinancePage } from './pages/FinancePage'
 import { MenuSettingsProvider } from './lib/menuSettings'
 import { MenuGate } from './components/MenuGate'
 
@@ -67,6 +69,8 @@ function AppRoutes() {
           <Route path="/admin" element={<AdminSettingsPage />} />
           <Route path="/me" element={<MyPage />} />
           <Route path="/menu" element={<MenuPage />} />
+          <Route path="/dues" element={<DuesPage />} />
+          <Route path="/finance" element={<MenuGate menuKey="finance"><FinancePage /></MenuGate>} />
           <Route path="/notices" element={<MenuGate menuKey="notices"><NoticesPage /></MenuGate>} />
           <Route path="/events" element={<MenuGate menuKey="events"><EventsPage /></MenuGate>} />
           <Route path="/suggestions" element={<SuggestionsPage />} />

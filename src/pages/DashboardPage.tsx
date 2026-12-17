@@ -91,6 +91,18 @@ export function DashboardPage() {
           <span className="stat-value">{unpaid === null ? '…' : formatWon(unpaid)}</span>
         </Link>
         {isAdmin && (
+          <Link to="/admin?tab=dues" className="card stat">
+            <span className="stat-label">회비 규칙</span>
+            <span className="stat-value small-value">금액 정하기·부과 →</span>
+          </Link>
+        )}
+        {isAdmin && (
+          <Link to="/finance?view=import" className="card stat">
+            <span className="stat-label">통장 내역</span>
+            <span className="stat-value small-value">올리기·입금 매칭 →</span>
+          </Link>
+        )}
+        {isAdmin && (
           <Link to="/admin" className="card stat stat-accent">
             <span className="stat-label">가입 승인 대기</span>
             <span className="stat-value">{pendingCount === null ? '…' : `${pendingCount}명`}</span>

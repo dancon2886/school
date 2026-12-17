@@ -12,3 +12,4 @@ $P -d "$DB" -f supabase/tests/stub.sql >/dev/null
 $P -d "$DB" -t -A -f supabase/tests/scenario.sql 2>&1 | grep -E 'OK|FAIL|ERROR|통과'
 $P -d "$DB" -t -A -f supabase/tests/scenario_phase1b.sql 2>&1 | grep -E 'OK|FAIL|ERROR|통과'
 $P -d "$DB" -t -A -f supabase/tests/scenario_visibility.sql 2>&1 | grep -E 'OK|FAIL|ERROR|통과'
+$P -d "$DB" -t -A -f supabase/tests/scenario_dues.sql 2>&1 | grep -E 'OK|FAIL|ERROR|통과'

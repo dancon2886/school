@@ -361,3 +361,40 @@ textarea { min-height: 96px; resize: vertical; line-height: 1.5; }
 }
 .lightbox-nav.prev { left: 6px; }
 .lightbox-nav.next { right: 6px; }
+
+/* ---------- 회비·수입지출 ---------- */
+.tabs { overflow-x: auto; scrollbar-width: none; }
+.tabs button { flex: 1 0 auto; white-space: nowrap; padding: 0 10px; }
+.year-picker { display: inline-flex; align-items: center; gap: 6px; }
+.year-picker .btn { min-width: 40px; font-size: 1.1rem; }
+.badge-dues-paid { background: var(--ok-soft); color: #1d6b3a; }
+.badge-dues-partial { background: var(--warn-soft); color: #8a6100; }
+.badge-dues-unpaid { background: #fde8e8; color: #b42318; }
+.badge-dues-waived { background: #eceef2; color: var(--muted); }
+.chip-row { display: flex; flex-wrap: wrap; gap: 4px; }
+.dues-summary { display: grid; gap: 14px; }
+.dues-summary-item { display: flex; flex-direction: column; gap: 6px; }
+.dues-rule-amount { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin: 8px 0; }
+.inline-form { display: flex; flex-direction: column; gap: 4px; padding: 12px; margin: 8px 0; border: 1px dashed var(--line); border-radius: 10px; background: #fafbfd; }
+.history summary { cursor: pointer; margin: 8px 0; }
+.income { color: #1d6b3a; }
+.expense { color: #b42318; }
+.stat-value.income, .stat-value.expense { font-size: 1.15rem; }
+.stat-grid-3 { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
+.txn-main { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; width: 100%; }
+.txn-amount { font-weight: 800; white-space: nowrap; }
+.txn-amount.income { color: #1d6b3a; }
+.txn-amount.expense { color: #b42318; }
+.table-wrap { overflow-x: auto; margin-top: 8px; }
+.table { width: 100%; border-collapse: collapse; }
+.table th, .table td { padding: 6px 8px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+.table th { color: var(--muted); font-weight: 600; white-space: nowrap; }
+.table td.income, .table td.expense { white-space: nowrap; text-align: right; }
+.row-error { background: #fff5f5; }
+.mapping-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0 10px; margin-top: 8px; }
+.steps { padding-left: 20px; margin: 6px 0 10px; display: grid; gap: 4px; }
+.alloc-list { display: grid; gap: 6px; margin-bottom: 8px; }
+.alloc-item { display: grid; grid-template-columns: 1fr 120px; gap: 8px; align-items: center; }
+.alloc-item input { text-align: right; }
+.match-row .field { margin-bottom: 8px; }
+.stat-value.small-value { font-size: 1rem; }

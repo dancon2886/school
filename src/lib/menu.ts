@@ -18,22 +18,8 @@ export interface MenuItem {
 export const MENU: MenuItem[] = [
   { path: '/', label: '대시보드', icon: '🏠' },
   { path: '/members', key: 'members', label: '회원', icon: '👥' },
-  {
-    path: '/dues', key: 'dues', label: '회비', icon: '💳',
-    comingSoon: {
-      description: '연도별 회비 기준, 회원별 부과·납부 현황, 미납 안내를 관리합니다.',
-      phase: '2단계',
-      actions: [{ label: '회비 부과', requires: 'admin' }, { label: '회비 기준 변경', requires: 'admin' }],
-    },
-  },
-  {
-    path: '/finance', key: 'finance', label: '수입·지출', icon: '📒',
-    comingSoon: {
-      description: '은행 거래내역 CSV 업로드, 중복 자동 제거, 입금자-회원 자동 매칭을 제공합니다. 일반회원에게는 입금자명이 마스킹(홍*동)되어 보입니다.',
-      phase: '2단계',
-      actions: [{ label: 'CSV 업로드', requires: 'admin' }, { label: '거래 등록', requires: 'admin' }],
-    },
-  },
+  { path: '/dues', key: 'dues', label: '회비', icon: '💳' },
+  { path: '/finance', key: 'finance', label: '수입·지출', icon: '📒' },
   { path: '/events', key: 'events', label: '모임·행사', icon: '📅' },
   { path: '/notices', key: 'notices', label: '공지', icon: '📢' },
   { path: '/suggestions', key: 'suggestions', label: '건의', icon: '💬' },

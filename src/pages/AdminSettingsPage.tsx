@@ -1,17 +1,27 @@
 import { useCallback, useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
 import { hasPermission, ROLE_DESCRIPTION, ROLE_LABEL } from '../lib/roles'
 import { errorMessage, formatDateTime } from '../lib/format'
 import type { AppRole, Member } from '../lib/types'
 import { AdminButton } from '../components/AdminButton'
+import { DuesRules } from '../components/DuesRules'
 import { useMenuSettings, VISIBILITY_CONFIG, visibilityLabel, type MenuKey, type Visibility } from '../lib/menuSettings'
 
-type Tab = 'approval' | 'roles' | 'visibility'
+type Tab = 'approval' | 'roles' | 'dues' | 'visibility'
+const TABS: { key: Tab; label: string }[] = [
+  { key: 'approval', label: '가입 승인' },
+  { key: 'roles', label: '역할 관리' },
+  { key: 'dues', label: '회비 규칙' },
+  { key: 'visibility', label: '메뉴 공개 범위' },
+]
 
 export function AdminSettingsPage() {
   const { role } = useAuth()
-  const [tab, setTab] = useState<Tab>('approval')
+  const [params, setParams] = useSearchParams()
+  const tab: Tab = TABS.some((t) => t.key === params.get('tab')) ? (params.get('tab') as Tab) : 'approval'
+  const setTab = (t: Tab) => setParams({ tab: t }, { replace: true })
   const isStaff = hasPermission(role, 'staff')
 
   return (
@@ -22,17 +32,13 @@ export function AdminSettingsPage() {
         </div>
       )}
       <div className="tabs" role="tablist">
-        <button type="button" role="tab" aria-selected={tab === 'approval'} className={tab === 'approval' ? 'active' : ''} onClick={() => setTab('approval')}>
-          가입 승인
-        </button>
-        <button type="button" role="tab" aria-selected={tab === 'roles'} className={tab === 'roles' ? 'active' : ''} onClick={() => setTab('roles')}>
-          역할 관리
-        </button>
-        <button type="button" role="tab" aria-selected={tab === 'visibility'} className={tab === 'visibility' ? 'active' : ''} onClick={() => setTab('visibility')}>
-          메뉴 공개 범위
-        </button>
+        {TABS.map((t) => (
+          <button key={t.key} type="button" role="tab" aria-selected={tab === t.key} className={tab === t.key ? 'active' : ''} onClick={() => setTab(t.key)}>
+            {t.label}
+          </button>
+        ))}
       </div>
-      {tab === 'approval' ? <ApprovalTab /> : tab === 'roles' ? <RolesTab /> : <VisibilityTab />}
+      {tab === 'approval' ? <ApprovalTab /> : tab === 'roles' ? <RolesTab /> : tab === 'dues' ? <DuesRules /> : <VisibilityTab />}
     </div>
   )
 }
