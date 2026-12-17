@@ -2567,6 +2567,15 @@ grant execute on function public.import_bank_transactions(text, text, text, json
 grant execute on function public.allocate_payment(uuid, uuid, jsonb, boolean) to authenticated;
 grant execute on function public.record_manual_payment(uuid, bigint, timestamptz, text, jsonb) to authenticated;
 
+-- 월회비 업데이트(20261220…)를 먼저 실행한 경우: 새 버전(달 선택)만 남겨 이름이 겹치지 않게 한다
+do $$
+begin
+  if to_regprocedure('public.generate_dues_assessments(uuid, integer, text, uuid[], integer[])') is not null then
+    drop function if exists public.generate_dues_assessments(uuid, int, text, uuid[]);
+  end if;
+end
+$$;
+
 select '회비·거래내역 기능 설치 완료' as result;
 
 
