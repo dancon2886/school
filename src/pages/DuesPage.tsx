@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
@@ -7,7 +7,7 @@ import { errorMessage, formatDate, formatWon } from '../lib/format'
 import { nameOf, useMemberNames } from '../lib/useMemberNames'
 import { useMenuSettings } from '../lib/menuSettings'
 import {
-  currentYear, parseWon, remaining, STATUS_LABEL, todayKst,
+  assessmentTitle, byPeriod, currentMonth, currentYear, cycleOf, parseWon, remaining, STATUS_LABEL, todayKst,
   type Assessment, type AssessmentStatus, type DuesType,
 } from '../lib/dues'
 import { AdminButton } from '../components/AdminButton'
@@ -40,7 +40,8 @@ function DuesStatus() {
   const isStaff = hasPermission(role, 'staff')
   const seeAll = isStaff || canView('dues')
   const names = useMemberNames()
-  const [year, setYear] = useState(currentYear())
+  const [year, setYearRaw] = useState(currentYear())
+  const [month, setMonth] = useState(currentMonth()) // 0 = 1년 전체
   const [types, setTypes] = useState<DuesType[]>([])
   const [mine, setMine] = useState<Assessment[]>([])
   const [all, setAll] = useState<Assessment[]>([])
@@ -50,17 +51,21 @@ function DuesStatus() {
   const [q, setQ] = useState('')
   const [openMember, setOpenMember] = useState<string | null>(null)
 
+  function setYear(y: number) {
+    setYearRaw(y)
+    setMonth(y === currentYear() ? currentMonth() : 0)
+  }
+
   const load = useCallback(async () => {
     if (!member) return
     setLoading(true)
     const [t, my, everyone] = await Promise.all([
-      supabase.from('dues_types').select('id, code, name, description, is_recurring, sort_order, is_active')
-        .is('deleted_at', null).order('sort_order'),
-      // 내 회비: 올해 것 + 지난해 미납
+      supabase.from('dues_types').select('*').is('deleted_at', null).order('sort_order'),
+      // 내 회비: 고른 해 + 지난 미납
       supabase.from('dues_assessments').select(ASSESSMENT_COLS).eq('member_id', member.id).is('deleted_at', null)
-        .or(`fiscal_year.eq.${year},status.in.(unpaid,partial)`).order('fiscal_year', { ascending: false }),
+        .or(`fiscal_year.eq.${year},status.in.(unpaid,partial)`),
       seeAll
-        ? supabase.from('dues_assessments').select(ASSESSMENT_COLS).eq('fiscal_year', year).is('deleted_at', null)
+        ? supabase.from('dues_assessments').select(ASSESSMENT_COLS).eq('fiscal_year', year).is('deleted_at', null).limit(20000)
         : Promise.resolve({ data: [], error: null }),
     ])
     setLoading(false)
@@ -75,8 +80,15 @@ function DuesStatus() {
     void load()
   }, [load])
 
-  const typeName = useCallback((id: string) => types.find((t) => t.id === id)?.name ?? '회비', [types])
-  const yearTypes = types.filter((t) => all.some((a) => a.dues_type_id === t.id))
+  const typeOf = useCallback((id: string) => types.find((t) => t.id === id), [types])
+  const typeName = useCallback((id: string) => typeOf(id)?.name ?? '회비', [typeOf])
+  const isMonthly = useCallback((id: string) => cycleOf(typeOf(id)) === 'monthly', [typeOf])
+  const sorter = useMemo(() => byPeriod((id) => typeOf(id)?.sort_order ?? 99), [typeOf])
+
+  /** 고른 달에 해당하는 부과 건(전체 보기면 모두, 월 보기면 그 달 월회비만) */
+  const inView = useCallback((a: Assessment) => month === 0 || (isMonthly(a.dues_type_id) && Number(a.period_label) === month), [month, isMonthly])
+  const viewList = useMemo(() => all.filter(inView), [all, inView])
+  const yearTypes = types.filter((t) => viewList.some((a) => a.dues_type_id === t.id))
 
   // 회원별로 묶기
   const byMember = useMemo(() => {
@@ -85,69 +97,87 @@ function DuesStatus() {
       if (!m.has(a.member_id)) m.set(a.member_id, [])
       m.get(a.member_id)!.push(a)
     }
-    let rows = [...m.entries()].map(([id, list]) => ({
-      id, name: nameOf(names, id), list, due: list.reduce((s, a) => s + remaining(a), 0),
-    }))
+    let rows = [...m.entries()].map(([id, list]) => {
+      list.sort(sorter)
+      return { id, name: nameOf(names, id), list, due: list.filter(inView).reduce((s, a) => s + remaining(a), 0), shown: list.some(inView) }
+    }).filter((r) => r.shown)
     if (onlyUnpaid) rows = rows.filter((r) => r.due > 0)
     if (q.trim()) rows = rows.filter((r) => r.name.includes(q.trim()))
     return rows.sort((a, b) => (b.due > 0 ? 1 : 0) - (a.due > 0 ? 1 : 0) || a.name.localeCompare(b.name, 'ko'))
-  }, [all, names, onlyUnpaid, q])
+  }, [all, names, onlyUnpaid, q, inView, sorter])
 
+  const mineSorted = [...mine].sort(sorter)
+  const myThisYear = mineSorted.filter((a) => a.fiscal_year === year)
+  const myPast = mineSorted.filter((a) => a.fiscal_year < year)
   const myDue = mine.reduce((s, a) => s + remaining(a), 0)
+  const myOthers = [...myPast, ...myThisYear.filter((a) => !isMonthly(a.dues_type_id))]
+  const myMonthlyTypes = types.filter((t) => cycleOf(t) === 'monthly' && myThisYear.some((a) => a.dues_type_id === t.id))
 
   return (
     <>
       <div className="toolbar">
         <YearPicker year={year} onChange={setYear} />
       </div>
+      <MonthPicker month={month} onChange={setMonth} />
       {error && <div className="alert alert-error">{error}</div>}
 
       <section className="card">
         <div className="card-head">
           <h3>내 회비</h3>
-          {!loading && <span className={myDue ? 'badge badge-status-received' : 'badge badge-status-answered'}>{myDue ? `미납 ${formatWon(myDue)}` : '미납 없음'}</span>}
+          {!loading && <span className={myDue ? 'badge badge-dues-unpaid' : 'badge badge-dues-paid'}>{myDue ? `미납 ${formatWon(myDue)}` : '미납 없음'}</span>}
         </div>
         {loading ? <p className="muted">불러오는 중…</p> : mine.length === 0 ? (
           <p className="muted">{year}년에 부과된 회비가 없습니다.</p>
         ) : (
-          <ul className="list">
-            {mine.map((a) => (
-              <li key={a.id} className="list-item">
-                <div>
-                  <b>{a.fiscal_year}년 {typeName(a.dues_type_id)}</b> {a.period_label && <span className="muted">{a.period_label}</span>}
-                  <div className="muted small">
-                    {formatWon(a.amount)}{a.paid_amount > 0 && ` 중 ${formatWon(a.paid_amount)} 납부`}
-                    {a.due_date && ` · 기한 ${formatDate(a.due_date)}`}
-                  </div>
+          <>
+            {myMonthlyTypes.map((t) => {
+              const list = myThisYear.filter((a) => a.dues_type_id === t.id)
+              return (
+                <div key={t.id} className="my-monthly">
+                  <b>{year}년 {t.name}</b> <span className="muted small">매월 {formatWon(list[0]?.amount ?? 0)}</span>
+                  <MonthStrip list={list} highlight={month} />
                 </div>
-                <StatusBadge status={a.status} />
-              </li>
-            ))}
-          </ul>
+              )
+            })}
+            {myOthers.length > 0 && <ul className="list">
+              {myOthers.map((a) => (
+                <li key={a.id} className="list-item">
+                  <div>
+                    <b>{assessmentTitle(a, typeName(a.dues_type_id))}</b>
+                    <div className="muted small">
+                      {formatWon(a.amount)}{a.paid_amount > 0 && ` 중 ${formatWon(a.paid_amount)} 납부`}
+                      {a.due_date && ` · 기한 ${formatDate(a.due_date)}`}
+                    </div>
+                  </div>
+                  <StatusBadge status={a.status} />
+                </li>
+              ))}
+            </ul>}
+          </>
         )}
       </section>
 
       {seeAll ? (
         <>
           <section className="card">
-            <h3>{year}년 납부 현황</h3>
+            <h3>{year}년 {month ? `${month}월 ` : ''}납부 현황</h3>
             {yearTypes.length === 0 ? (
               <p className="muted">
-                {year}년에 부과된 회비가 없습니다.
+                {month ? `${month}월에 부과된 월회비가 없습니다.` : `${year}년에 부과된 회비가 없습니다.`}
                 {hasPermission(role, 'admin') && <> 위의 <b>회비 규칙</b>에서 금액을 정하고 회원에게 부과하세요.</>}
               </p>
             ) : (
               <div className="dues-summary">
                 {yearTypes.map((t) => {
-                  const list = all.filter((a) => a.dues_type_id === t.id)
+                  const list = viewList.filter((a) => a.dues_type_id === t.id)
                   const total = list.reduce((s, a) => s + (a.status === 'waived' ? 0 : a.amount), 0)
                   const paid = list.reduce((s, a) => s + Math.min(a.paid_amount, a.amount), 0)
                   const done = list.filter((a) => a.status === 'paid' || a.status === 'waived').length
                   const pct = total ? Math.round((paid / total) * 100) : 0
                   return (
                     <div key={t.id} className="dues-summary-item">
-                      <div className="card-head"><b>{t.name}</b><span className="small">{done}/{list.length}명 완납</span></div>
-                      <div className="bar"><div className="bar-fill" style={{ width: `${pct}%` }} /></div>
+                      <div className="card-head"><b>{t.name}{month ? ` ${month}월` : ''}</b><span className="small">{done}/{list.length}건 완납</span></div>
+                      <div className="bar" role="img" aria-label={`납부율 ${pct}%`}><div className="bar-fill" style={{ width: `${pct}%` }} /></div>
                       <span className="muted small">{formatWon(paid)} / {formatWon(total)} ({pct}%)</span>
                     </div>
                   )
@@ -156,7 +186,7 @@ function DuesStatus() {
             )}
           </section>
 
-          {all.length > 0 && (
+          {viewList.length > 0 && (
             <section className="card">
               <div className="toolbar">
                 <input className="search" type="search" placeholder="이름 검색" value={q} onChange={(e) => setQ(e.target.value)} />
@@ -165,13 +195,21 @@ function DuesStatus() {
               <ul className="list">
                 {byMember.map((r) => {
                   const open = openMember === r.id
+                  const monthlyTypes = types.filter((t) => cycleOf(t) === 'monthly' && r.list.some((a) => a.dues_type_id === t.id))
                   return (
                     <li key={r.id} className="list-item list-item-col">
                       <button type="button" className="row-button" onClick={() => setOpenMember(open ? null : r.id)} aria-expanded={open}>
                         <span><b>{r.name}</b> {r.due > 0 && <span className="muted small">미납 {formatWon(r.due)}</span>}</span>
-                        <span className="chip-row">
-                          {r.list.map((a) => <StatusBadge key={a.id} status={a.status} label={`${typeName(a.dues_type_id)} ${STATUS_LABEL[a.status]}`} />)}
-                        </span>
+                        {monthlyTypes.map((t) => (
+                          <MonthStrip key={t.id} list={r.list.filter((a) => a.dues_type_id === t.id)} highlight={month} label={monthlyTypes.length > 1 ? t.name : undefined} />
+                        ))}
+                        {month === 0 && (
+                          <span className="chip-row">
+                            {r.list.filter((a) => !isMonthly(a.dues_type_id)).map((a) => (
+                              <StatusBadge key={a.id} status={a.status} label={`${typeName(a.dues_type_id)} ${STATUS_LABEL[a.status]}`} />
+                            ))}
+                          </span>
+                        )}
                       </button>
                       {open && <MemberDues list={r.list} memberName={r.name} typeName={typeName} onChanged={load} />}
                     </li>
@@ -179,6 +217,7 @@ function DuesStatus() {
                 })}
               </ul>
               {byMember.length === 0 && <p className="muted">해당하는 회원이 없습니다.</p>}
+              <StripLegend />
             </section>
           )}
         </>
@@ -186,6 +225,56 @@ function DuesStatus() {
         <p className="muted small">🔒 다른 회원의 납부 현황은 운영진 설정에 따라 운영진에게만 공개됩니다.</p>
       )}
     </>
+  )
+}
+
+function MonthPicker({ month, onChange }: { month: number; onChange: (m: number) => void }) {
+  const ref = useRef<HTMLDivElement>(null)
+  // 고른 달(처음엔 이번 달)이 화면 밖에 있으면 옆으로 밀어서 보이게 한다
+  useEffect(() => {
+    const box = ref.current
+    const el = box?.querySelector<HTMLElement>('button.active')
+    if (box && el) box.scrollLeft = el.offsetLeft - box.clientWidth / 2 + el.clientWidth / 2
+  }, [month])
+  return (
+    <div className="month-picker" role="group" aria-label="월 선택" ref={ref}>
+      <button type="button" className={month === 0 ? 'active' : ''} onClick={() => onChange(0)}>1년 전체</button>
+      {Array.from({ length: 12 }, (_, i) => i + 1).map((m) => (
+        <button key={m} type="button" className={month === m ? 'active' : ''} onClick={() => onChange(m)}>{m}월</button>
+      ))}
+    </div>
+  )
+}
+
+/** 월회비 1~12월 납부 상태 띠. 칸마다 월 숫자를 쓰고, 색 뜻은 아래 범례와 각 칸의 설명으로 알려준다 */
+function MonthStrip({ list, highlight, label }: { list: Assessment[]; highlight?: number; label?: string }) {
+  const byMonth = new Map(list.map((a) => [Number(a.period_label), a]))
+  return (
+    <span className="month-strip-wrap">
+      {label && <span className="muted small">{label}</span>}
+      <span className="month-strip">
+        {Array.from({ length: 12 }, (_, i) => i + 1).map((m) => {
+          const a = byMonth.get(m)
+          const st = a?.status ?? 'none'
+          const text = a ? `${m}월 ${STATUS_LABEL[a.status]}${a.status === 'partial' ? ` (${formatWon(a.paid_amount)})` : ''}` : `${m}월 부과 안 됨`
+          return (
+            <span key={m} className={`ms-cell ms-${st} ${highlight === m ? 'ms-current' : ''}`} title={text} aria-label={text}>{m}</span>
+          )
+        })}
+      </span>
+    </span>
+  )
+}
+
+function StripLegend() {
+  return (
+    <p className="strip-legend small">
+      <span><i className="ms-cell ms-paid" /> 완납</span>
+      <span><i className="ms-cell ms-partial" /> 일부</span>
+      <span><i className="ms-cell ms-unpaid" /> 미납</span>
+      <span><i className="ms-cell ms-waived" /> 면제</span>
+      <span><i className="ms-cell ms-none" /> 부과 안 됨</span>
+    </p>
   )
 }
 
@@ -228,7 +317,7 @@ function MemberDues({ list, memberName, typeName, onChanged }: {
       if (error) return setError(errorMessage(error))
       return onChanged()
     }
-    const reason = prompt(`${memberName} 님의 ${a.fiscal_year}년 ${typeName(a.dues_type_id)}을(를) 면제합니다. 사유를 입력하세요.`)
+    const reason = prompt(`${memberName} 님의 ${assessmentTitle(a, typeName(a.dues_type_id))}을(를) 면제합니다. 사유를 입력하세요.`)
     if (reason === null) return
     const { error } = await supabase.from('dues_assessments')
       .update({ waived_at: new Date().toISOString(), waived_reason: reason.trim() || '면제' }).eq('id', a.id)
@@ -250,7 +339,7 @@ function MemberDues({ list, memberName, typeName, onChanged }: {
         {list.map((a) => (
           <li key={a.id} className="list-item list-item-col">
             <div className="card-head">
-              <span><b>{typeName(a.dues_type_id)}</b> {formatWon(a.amount)}</span>
+              <span><b>{assessmentTitle(a, typeName(a.dues_type_id))}</b> {formatWon(a.amount)}</span>
               <StatusBadge status={a.status} />
             </div>
             {a.waived_reason && <span className="muted small">면제 사유: {a.waived_reason}</span>}
@@ -293,7 +382,8 @@ function ManualPaymentForm({ list, memberId, typeName, onCancel, onSaved }: {
 }) {
   const open = list.filter((a) => remaining(a) > 0)
   const [picked, setPicked] = useState<Record<string, string>>(
-    Object.fromEntries(open.map((a) => [a.id, remaining(a).toLocaleString('ko-KR')])),
+    // 가장 오래된 미납 건만 미리 채운다(필요한 달은 직접 금액 입력)
+    Object.fromEntries(open.map((a, i) => [a.id, i === 0 ? remaining(a).toLocaleString('ko-KR') : ''])),
   )
   const [date, setDate] = useState(todayKst())
   const [memo, setMemo] = useState('현금 납부')
@@ -326,7 +416,7 @@ function ManualPaymentForm({ list, memberId, typeName, onCancel, onSaved }: {
       <p className="muted small">현금으로 받은 회비 등. 수입 거래가 함께 기록됩니다.</p>
       {error && <div className="alert alert-error">{error}</div>}
       {open.map((a) => (
-        <label key={a.id} className="field"><span>{typeName(a.dues_type_id)} (남은 금액 {formatWon(remaining(a))})</span>
+        <label key={a.id} className="field"><span>{assessmentTitle(a, typeName(a.dues_type_id))} (남은 금액 {formatWon(remaining(a))})</span>
           <input inputMode="numeric" value={picked[a.id] ?? ''}
             onChange={(e) => { const n = parseWon(e.target.value); setPicked({ ...picked, [a.id]: n === null ? '' : n.toLocaleString('ko-KR') }) }} />
         </label>

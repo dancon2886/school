@@ -21,6 +21,7 @@ import { PollsPage } from './pages/PollsPage'
 import { CondolencesPage } from './pages/CondolencesPage'
 import { AlbumsPage } from './pages/AlbumsPage'
 import { DuesPage } from './pages/DuesPage'
+import { ReportsPage } from './pages/ReportsPage'
 import { FinancePage } from './pages/FinancePage'
 import { MenuSettingsProvider } from './lib/menuSettings'
 import { MenuGate } from './components/MenuGate'
@@ -77,6 +78,7 @@ function AppRoutes() {
           <Route path="/polls" element={<MenuGate menuKey="polls"><PollsPage /></MenuGate>} />
           <Route path="/condolences" element={<MenuGate menuKey="condolences"><CondolencesPage /></MenuGate>} />
           <Route path="/albums/:albumId?" element={<MenuGate menuKey="albums"><AlbumsPage /></MenuGate>} />
+          <Route path="/reports" element={<MenuGate menuKey="reports"><ReportsPage /></MenuGate>} />
           {MENU.filter((m) => m.comingSoon).map((m) => (
             <Route key={m.path} path={m.path} element={<ComingSoonPage item={m} />} />
           ))}

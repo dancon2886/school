@@ -17,14 +17,14 @@ grant execute on all functions in schema pg_temp to authenticated;
 
 -- 회비·거래내역 올리기·입금 매칭 (앞 시나리오 이후 실행. 2026 상반기는 결산 확정 상태)
 select pg_temp.login('frank@x.com');
-select pg_temp.expect_error($$select generate_dues_assessments((select id from dues_types where code='annual'), 2027)$$, 'member cannot assess');
+select pg_temp.expect_error($$select generate_dues_assessments((select id from dues_types where code='condolence'), 2027)$$, 'member cannot assess');
 select pg_temp.expect_error($$select import_bank_transactions('a.xlsx', '카카오뱅크', null, '[{"occurred_at":"2027-01-02T10:00:00+09:00","direction":"income","amount":1000,"balance_after":1}]')$$, 'member cannot import');
 
 select pg_temp.login('bob@x.com');
-select pg_temp.expect_error($$select generate_dues_assessments((select id from dues_types where code='annual'), 2027)$$, 'assess without policy');
-select revise_dues_policy((select id from dues_types where code='annual'), 2027, 50000, '2027-03-31', '2027 연회비');
-select pg_temp.check(generate_dues_assessments((select id from dues_types where code='annual'), 2027) = (select count(*)::int from members where status='approved' and deleted_at is null), 'assess all approved');
-select pg_temp.check(generate_dues_assessments((select id from dues_types where code='annual'), 2027) = 0, 'assess is idempotent');
+select pg_temp.expect_error($$select generate_dues_assessments((select id from dues_types where code='condolence'), 2027)$$, 'assess without policy');
+select revise_dues_policy((select id from dues_types where code='condolence'), 2027, 50000, '2027-03-31', '2027 연회비');
+select pg_temp.check(generate_dues_assessments((select id from dues_types where code='condolence'), 2027) = (select count(*)::int from members where status='approved' and deleted_at is null), 'assess all approved');
+select pg_temp.check(generate_dues_assessments((select id from dues_types where code='condolence'), 2027) = 0, 'assess is idempotent');
 
 -- 거래내역: 입금 2건, 출금 1건, 잔액 없음 1건, 잠긴 기간 1건, 파일 안 중복 1건
 create temp table r as select import_bank_transactions('kakao.xlsx', '카카오뱅크', 'abc', $j$[
@@ -74,4 +74,24 @@ select pg_temp.check((select status from dues_assessments where fiscal_year=2027
 select pg_temp.login('carol@x.com');
 select pg_temp.check((select count(*) from transaction_imports) = 2, 'auditor sees imports');
 select pg_temp.expect_error($$select record_manual_payment((select id from members where email='carol@x.com'), 1000, now(), null, '[]')$$, 'auditor cannot record');
+
+-- 월회비
+select pg_temp.login('bob@x.com');
+select pg_temp.check((select name from dues_types where billing_cycle='monthly') = '월회비', 'monthly dues type exists');
+select revise_dues_policy((select id from dues_types where billing_cycle='monthly'), 2027, 10000, null, '2027 월회비', null, 31);
+select pg_temp.check(generate_dues_assessments((select id from dues_types where billing_cycle='monthly'), 2027, '', null, array[1,2]) = 2 * (select count(*)::int from members where status='approved' and deleted_at is null), 'monthly assess 2 months');
+select pg_temp.check((select due_date from dues_assessments a join dues_types t on t.id=a.dues_type_id where t.billing_cycle='monthly' and period_label='02' limit 1) = '2027-02-28', 'due day clamps to month end');
+select pg_temp.check(generate_dues_assessments((select id from dues_types where billing_cycle='monthly'), 2027) = 10 * (select count(*)::int from members where status='approved' and deleted_at is null), 'monthly assess rest of year');
+select pg_temp.expect_error($$select generate_dues_assessments((select id from dues_types where billing_cycle='monthly'), 2027, '', null, array[13])$$, 'invalid month');
+select pg_temp.check((get_finance_summary(2027)->>'income')::bigint = 200000, 'summary income');
+select pg_temp.check(jsonb_array_length(get_finance_summary(2027)->'months') = 12, 'summary 12 months');
+select pg_temp.check((select count(*) from jsonb_array_elements(get_finance_summary(2027)->'dues') d where d->>'billing_cycle'='monthly') = 12, 'summary monthly dues rows');
+-- 통계 공개 범위: 운영진만이면 일반회원 차단
+update menu_settings set visibility='staff' where menu_key='reports';
+select pg_temp.login('frank@x.com');
+select pg_temp.expect_error($$select get_finance_summary(2027)$$, 'member blocked from summary');
+select pg_temp.login('bob@x.com');
+update menu_settings set visibility='all' where menu_key='reports';
+select pg_temp.login('frank@x.com');
+select pg_temp.check((get_finance_summary(2027)->>'expense')::bigint = 30000, 'member reads summary when all');
 select '회비 시나리오 통과';

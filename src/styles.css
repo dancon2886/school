@@ -253,7 +253,7 @@ textarea { min-height: 96px; resize: vertical; line-height: 1.5; }
 .strong { font-weight: 800; }
 .section-title { margin: 8px 0 0; }
 .field-inline { margin-bottom: 10px; }
-.card-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.card-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; }
 .two-col { display: grid; gap: 16px; }
 @media (min-width: 900px) { .two-col { grid-template-columns: 1fr 1fr; } }
 
@@ -398,3 +398,68 @@ textarea { min-height: 96px; resize: vertical; line-height: 1.5; }
 .alloc-item input { text-align: right; }
 .match-row .field { margin-bottom: 8px; }
 .stat-value.small-value { font-size: 1rem; }
+
+/* ---------- 월회비: 월 선택 칩, 1~12월 납부 띠 ---------- */
+.month-picker { display: flex; gap: 6px; overflow-x: auto; padding: 2px 0 6px; scrollbar-width: thin; -webkit-overflow-scrolling: touch; }
+.month-picker button {
+  flex: 0 0 auto; min-height: 38px; padding: 0 12px; border-radius: 999px;
+  border: 1px solid var(--line); background: var(--card); color: var(--text); font: inherit; font-size: 0.9rem; cursor: pointer;
+}
+.month-picker button.active { background: var(--brand); border-color: var(--brand); color: #fff; font-weight: 700; }
+.month-strip-wrap { display: flex; flex-direction: column; gap: 4px; }
+.month-strip { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 2px; max-width: 420px; }
+.ms-cell {
+  display: inline-flex; align-items: center; justify-content: center; min-height: 26px; border-radius: 4px;
+  font-size: 0.72rem; font-style: normal; font-weight: 600; border: 1px solid transparent;
+}
+i.ms-cell { width: 14px; min-height: 14px; vertical-align: -2px; }
+.ms-paid { background: #2f9e5b; color: #fff; }
+.ms-partial { background: var(--warn-soft); color: #8a6100; border-color: #e0b54a; }
+.ms-unpaid { background: #fde8e8; color: #b42318; border: 1.5px solid #e2665c; }
+.ms-waived { background: #eceef2; color: var(--muted); }
+.ms-none { background: transparent; color: #a3a9b6; border: 1px dashed #cfd5df; }
+.ms-current { outline: 2px solid var(--text); outline-offset: 1px; }
+.strip-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; color: var(--muted); margin: 4px 0 0; }
+.strip-legend span { display: inline-flex; align-items: center; gap: 4px; }
+.my-monthly { display: flex; flex-direction: column; gap: 6px; padding: 8px 0 12px; border-bottom: 1px solid var(--line); margin-bottom: 8px; }
+
+/* ---------- 통계·결산 차트 ---------- */
+.viz { --s-income: #257de0; --s-expense: #f47230; }
+.legend { display: inline-flex; gap: 12px; color: var(--text); }
+.legend span { display: inline-flex; align-items: center; gap: 5px; }
+.swatch { display: inline-block; width: 10px; height: 10px; border-radius: 3px; }
+.s-income { background: var(--s-income); }
+.s-expense { background: var(--s-expense); }
+.col-chart { display: grid; grid-template-columns: auto 1fr; grid-template-rows: 180px auto; column-gap: 6px; margin-top: 8px; }
+.col-axis { display: flex; flex-direction: column; justify-content: space-between; align-items: flex-end; font-size: 0.7rem; color: var(--muted); transform: translateY(-0.45em); height: 100%; }
+.col-axis span:last-child { transform: translateY(0.45em); }
+.col-plot { position: relative; display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); align-items: end; border-bottom: 1px solid #c9cfda; }
+.gridline { position: absolute; left: 0; right: 0; border-top: 1px solid #eef1f6; pointer-events: none; }
+.col-group {
+  position: relative; height: 100%; display: flex; align-items: flex-end; justify-content: center; gap: 2px;
+  padding: 0; border: 0; background: transparent; cursor: pointer; border-radius: 6px 6px 0 0;
+}
+.col-group:hover, .col-group.selected { background: rgba(31, 78, 140, 0.07); }
+.col-group:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
+.col { display: block; width: min(40%, 12px); border-radius: 4px 4px 0 0; min-height: 0; }
+.col-labels { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); font-size: 0.72rem; color: var(--muted); text-align: center; padding-top: 4px; }
+.col-labels .selected { color: var(--text); font-weight: 700; }
+.viz-readout { margin: 10px 0 6px; padding: 8px 10px; background: var(--bg); border-radius: 8px; color: var(--text); }
+.viz details { margin-top: 6px; }
+.viz details summary { cursor: pointer; color: var(--brand); }
+.hbar-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.hbar-list li { display: grid; grid-template-columns: 5.5em 1fr auto; align-items: center; gap: 8px; font-size: 0.9rem; }
+.hbar-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hbar-track { height: 14px; }
+.hbar { display: block; height: 100%; border-radius: 0 4px 4px 0; min-width: 2px; }
+.hbar-value { font-variant-numeric: tabular-nums; color: var(--text); font-size: 0.85rem; }
+.rate-cols { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 3px; max-width: 420px; margin-top: 4px; }
+.rate-col { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.rate-track { position: relative; width: 100%; max-width: 18px; height: 40px; background: #eef1f6; border-radius: 4px; overflow: hidden; }
+.rate-fill { position: absolute; left: 0; right: 0; bottom: 0; background: var(--brand); border-radius: 4px 4px 0 0; }
+.rate-label { font-size: 0.68rem; color: var(--muted); }
+.badge-period-open { background: var(--brand-soft); color: var(--brand-dark); }
+.badge-period-pending_approval { background: var(--warn-soft); color: #8a6100; }
+.badge-period-closed { background: var(--ok-soft); color: #1d6b3a; }
+.stat-value.money { font-size: 1.2rem; font-variant-numeric: tabular-nums; word-break: keep-all; }
+.my-monthly:last-child { border-bottom: 0; margin-bottom: 0; }

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { errorMessage, formatDateTime, formatWon } from '../lib/format'
-import { parseWon, remaining, TXN_CATEGORIES, type Assessment, type DuesType } from '../lib/dues'
+import { assessmentTitle, byPeriod, parseWon, remaining, TXN_CATEGORIES, type Assessment, type DuesType } from '../lib/dues'
 import { AdminButton } from './AdminButton'
 
 interface IncomeTxn {
@@ -50,7 +50,7 @@ export function DuesMatching() {
       supabase.from('dues_assessments')
         .select('id, member_id, dues_type_id, fiscal_year, period_label, amount, paid_amount, status, due_date, waived_reason, note')
         .in('status', ['unpaid', 'partial']).is('deleted_at', null).order('fiscal_year'),
-      supabase.from('dues_types').select('id, code, name, description, is_recurring, sort_order, is_active').is('deleted_at', null),
+      supabase.from('dues_types').select('*').is('deleted_at', null),
     ])
     setLoading(false)
     const err = t.error ?? m.error ?? a.error ?? d.error ?? ty.error
@@ -87,8 +87,7 @@ export function DuesMatching() {
   const fill = useCallback((memberId: string, amount: number, left: Map<string, number>) => {
     const alloc: Record<string, number> = {}
     let rest = amount
-    const list = open.filter((a) => a.member_id === memberId)
-      .sort((a, b) => a.fiscal_year - b.fiscal_year || typeOrder(a.dues_type_id) - typeOrder(b.dues_type_id))
+    const list = open.filter((a) => a.member_id === memberId).sort(byPeriod(typeOrder))
     for (const a of list) {
       if (rest <= 0) break
       const can = Math.min(rest, left.get(a.id) ?? remaining(a))
@@ -190,7 +189,7 @@ function MatchRow({ t, proposal, members, open, typeName, fill, onDone }: {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  const memberOpen = open.filter((a) => a.member_id === memberId)
+  const memberOpen = open.filter((a) => a.member_id === memberId).sort(byPeriod(() => 0))
   const total = Object.values(alloc).reduce((s, v) => s + (parseWon(v) ?? 0), 0)
   const leftover = t.amount - total
   const reasonText = memberId === proposal.memberId
@@ -249,7 +248,7 @@ function MatchRow({ t, proposal, members, open, typeName, fill, onDone }: {
         <div className="alloc-list">
           {memberOpen.map((a) => (
             <label key={a.id} className="alloc-item">
-              <span className="small">{a.fiscal_year}년 {typeName(a.dues_type_id)} <span className="muted">(남은 {formatWon(remaining(a))})</span></span>
+              <span className="small">{assessmentTitle(a, typeName(a.dues_type_id))} <span className="muted">(남은 {formatWon(remaining(a))})</span></span>
               <input inputMode="numeric" value={alloc[a.id] ?? ''} placeholder="0"
                 onChange={(e) => { const n = parseWon(e.target.value); setAlloc({ ...alloc, [a.id]: n === null ? '' : n.toLocaleString('ko-KR') }) }} />
             </label>
