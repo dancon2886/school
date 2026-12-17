@@ -494,3 +494,6 @@ i.ms-cell { width: 14px; min-height: 14px; vertical-align: -2px; }
 @media (min-width: 900px) {
   .topbar .badge-role-member { background: var(--brand-soft); color: var(--brand); }
 }
+.settlement { margin-top: 12px; padding: 12px; border-radius: 10px; background: var(--bg); }
+.settlement .kv { margin-bottom: 8px; }
+.list.compact .list-item { padding: 6px 0; gap: 8px; }

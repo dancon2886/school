@@ -2,10 +2,11 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
 import { hasPermission } from '../lib/roles'
-import { errorMessage, formatWon } from '../lib/format'
+import { errorMessage, formatDateTime, formatWon } from '../lib/format'
 import { formatEventTime, fromLocalInput, toLocalInput } from '../lib/datetime'
 import { nameOf, useMemberNames } from '../lib/useMemberNames'
 import { AdminButton } from '../components/AdminButton'
+import { useMenuSettings } from '../lib/menuSettings'
 
 interface EventRow {
   id: string
@@ -129,9 +130,12 @@ function EventCard({
   onError: (msg: string) => void
   past?: boolean
 }) {
-  const { member } = useAuth()
+  const { member, role } = useAuth()
   const names = useMemberNames()
   const [showList, setShowList] = useState(false)
+  const [showMoney, setShowMoney] = useState(false)
+  const { canView } = useMenuSettings()
+  const canSeeMoney = hasPermission(role, 'staff') || canView('finance')
   const [busy, setBusy] = useState(false)
   const mine = attendees.find((a) => a.member_id === member?.id)
   const [guests, setGuests] = useState(mine?.guest_count ?? 0)
@@ -234,6 +238,11 @@ function EventCard({
         <button type="button" className="btn btn-ghost btn-sm" onClick={() => setShowList((v) => !v)}>
           {showList ? '응답자 접기' : `응답자 보기 (${attendees.length})`}
         </button>
+        {canSeeMoney && (
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setShowMoney((v) => !v)}>
+            {showMoney ? '정산 접기' : '💰 정산 보기'}
+          </button>
+        )}
         {isAdmin && (
           <>
             <AdminButton variant="secondary" className="btn-sm" onClick={onEdit}>수정</AdminButton>
@@ -255,7 +264,64 @@ function EventCard({
           {attendees.length === 0 && <p className="muted small">아직 응답한 회원이 없습니다.</p>}
         </div>
       )}
+      {showMoney && <EventSettlement event={e} headcount={headcount} isAdmin={isAdmin} />}
     </section>
+  )
+}
+
+interface EventTxn {
+  id: string
+  occurred_at: string
+  direction: 'income' | 'expense'
+  amount: number
+  counterparty_name: string | null
+  description: string | null
+  event_id: string | null
+}
+
+/** 행사 정산: 이 행사에 연결된 수입·지출과 예상 참가비 */
+function EventSettlement({ event: e, headcount, isAdmin }: { event: EventRow; headcount: number; isAdmin: boolean }) {
+  const [rows, setRows] = useState<EventTxn[] | null>(null)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    // 행사 전후 1년 안의 거래 중 이 행사에 연결된 것
+    const t = new Date(e.starts_at).getTime()
+    const day = (ms: number) => new Date(ms + 9 * 3600_000).toISOString().slice(0, 10)
+    void supabase.rpc('get_transactions_public', { p_from: day(t - 365 * 86400_000), p_to: day(t + 365 * 86400_000) })
+      .then(({ data, error }) => {
+        if (error) return setError(errorMessage(error))
+        setRows(((data ?? []) as EventTxn[]).filter((x) => x.event_id === e.id)
+          .sort((a, b) => a.occurred_at.localeCompare(b.occurred_at)))
+      })
+  }, [e.id, e.starts_at])
+
+  if (error) return <div className="alert alert-error">{error}</div>
+  if (!rows) return <p className="muted small">불러오는 중…</p>
+  const income = rows.filter((r) => r.direction === 'income').reduce((s, r) => s + r.amount, 0)
+  const expense = rows.filter((r) => r.direction === 'expense').reduce((s, r) => s + r.amount, 0)
+  const expected = e.fee * headcount
+
+  return (
+    <div className="settlement">
+      <dl className="kv small">
+        {e.fee > 0 && <div className="kv-row"><dt>예상 참가비</dt><dd>{formatWon(e.fee)} × {headcount}명 = {formatWon(expected)}</dd></div>}
+        <div className="kv-row"><dt>들어온 돈</dt><dd className="txn-amount income">+{formatWon(income)}</dd></div>
+        <div className="kv-row"><dt>나간 돈</dt><dd className="txn-amount expense">-{formatWon(expense)}</dd></div>
+        <div className="kv-row"><dt><b>남은 돈</b></dt><dd><b>{income - expense < 0 ? '-' : ''}{formatWon(Math.abs(income - expense))}</b>{income - expense < 0 && ' (회비에서 지원)'}</dd></div>
+      </dl>
+      {rows.length > 0 ? (
+        <ul className="list compact">
+          {rows.map((r) => (
+            <li key={r.id} className="list-item">
+              <span className="small">{formatDateTime(r.occurred_at)} · {r.counterparty_name ?? '-'}{r.description ? ` · ${r.description}` : ''}</span>
+              <span className={`small txn-amount ${r.direction}`}>{r.direction === 'income' ? '+' : '-'}{formatWon(r.amount)}</span>
+            </li>
+          ))}
+        </ul>
+      ) : <p className="muted small">아직 이 행사에 연결된 거래가 없습니다.</p>}
+      {isAdmin && <p className="muted small">💡 수입·지출에서 거래를 눌러 「행사 연결」을 고르면 여기에 모입니다.</p>}
+    </div>
   )
 }
 

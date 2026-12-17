@@ -9,6 +9,7 @@ import { AdminButton } from '../components/AdminButton'
 import { YearPicker } from '../components/YearPicker'
 import { BankImport } from '../components/BankImport'
 import { DuesMatching } from '../components/DuesMatching'
+import { eventLabel, useEventOptions } from '../lib/useEventOptions'
 
 interface Txn {
   id: string
@@ -20,6 +21,7 @@ interface Txn {
   category: string | null
   description: string | null
   source: 'manual' | 'csv' | 'correction'
+  event_id: string | null
   is_mine: boolean
 }
 
@@ -165,6 +167,14 @@ function TxnDetail({ t, onChanged }: { t: Txn; onChanged: () => void }) {
   const { role } = useAuth()
   const isAdmin = hasPermission(role, 'admin')
   const [error, setError] = useState<string | null>(null)
+  const events = useEventOptions(true)
+  const linked = events.find((e) => e.id === t.event_id)
+
+  async function setEvent(id: string) {
+    const { error } = await supabase.from('transactions').update({ event_id: id || null }).eq('id', t.id)
+    if (error) return setError(errorMessage(error))
+    onChanged()
+  }
 
   async function setCategory(c: string) {
     const { error } = await supabase.from('transactions').update({ category: c || null }).eq('id', t.id)
@@ -190,6 +200,7 @@ function TxnDetail({ t, onChanged }: { t: Txn; onChanged: () => void }) {
       {error && <div className="alert alert-error">{error}</div>}
       <dl className="kv small">
         {t.balance_after !== null && <div className="kv-row"><dt>거래 후 잔액</dt><dd>{formatWon(t.balance_after)}</dd></div>}
+        {t.event_id && <div className="kv-row"><dt>연결 행사</dt><dd>{linked ? eventLabel(linked) : '행사'}</dd></div>}
         <div className="kv-row"><dt>등록 방식</dt><dd>{t.source === 'csv' ? '통장 내역 올리기' : t.source === 'correction' ? '정정 거래' : '직접 입력'}</dd></div>
       </dl>
       {isAdmin && (
@@ -197,6 +208,10 @@ function TxnDetail({ t, onChanged }: { t: Txn; onChanged: () => void }) {
           <select value={t.category ?? ''} onChange={(e) => setCategory(e.target.value)} aria-label="분류 바꾸기">
             <option value="">미분류</option>
             {TXN_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+          </select>
+          <select value={t.event_id ?? ''} onChange={(e) => setEvent(e.target.value)} aria-label="행사 연결">
+            <option value="">행사 연결 안 함</option>
+            {events.map((e) => <option key={e.id} value={e.id}>{eventLabel(e)}</option>)}
           </select>
           <AdminButton variant="secondary" className="btn-sm" onClick={correct}>정정 거래 추가</AdminButton>
         </div>
@@ -212,6 +227,8 @@ function TxnForm({ onCancel, onSaved }: { onCancel: () => void; onSaved: () => v
   const [name, setName] = useState('')
   const [category, setCategory] = useState<string>('운영비')
   const [description, setDescription] = useState('')
+  const [eventId, setEventId] = useState('')
+  const events = useEventOptions(true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -228,6 +245,7 @@ function TxnForm({ onCancel, onSaved }: { onCancel: () => void; onSaved: () => v
       counterparty_name: name.trim() || null,
       category: category || null,
       description: description.trim() || null,
+      event_id: eventId || null,
       source: 'manual',
     })
     setBusy(false)
@@ -260,6 +278,14 @@ function TxnForm({ onCancel, onSaved }: { onCancel: () => void; onSaved: () => v
         </label>
       </div>
       <label className="field"><span>내용</span><input value={description} onChange={(e) => setDescription(e.target.value)} placeholder="예: 송년회 식대" /></label>
+      {events.length > 0 && (
+        <label className="field"><span>관련 행사 (선택 — 행사 정산에 모입니다)</span>
+          <select value={eventId} onChange={(e) => setEventId(e.target.value)}>
+            <option value="">없음</option>
+            {events.map((e) => <option key={e.id} value={e.id}>{eventLabel(e)}</option>)}
+          </select>
+        </label>
+      )}
       <div className="btn-row">
         <button className="btn btn-primary" disabled={busy}>{busy ? '저장 중…' : '저장'}</button>
         <button type="button" className="btn btn-ghost" onClick={onCancel}>취소</button>
