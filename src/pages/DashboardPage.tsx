@@ -9,6 +9,7 @@ import { formatEventTime } from '../lib/datetime'
 import type { NotificationRow } from '../lib/types'
 import { RoleBadge } from '../components/RoleBadge'
 import { SetupCheck } from '../components/SetupCheck'
+import { useOrg } from '../lib/org'
 import { useMenuSettings } from '../lib/menuSettings'
 import { currentMonth, currentYear, dueNow, type Assessment, type DuesType } from '../lib/dues'
 import { notifyNotificationsChanged } from '../lib/notifications'
@@ -16,6 +17,7 @@ import { notifyNotificationsChanged } from '../lib/notifications'
 export function DashboardPage() {
   const { member, role } = useAuth()
   const navigate = useNavigate()
+  const org = useOrg()
   const { isLocked } = useMenuSettings()
   const [unpaid, setUnpaid] = useState<number | null>(null)
   const [pendingCount, setPendingCount] = useState<number | null>(null)
@@ -86,7 +88,7 @@ export function DashboardPage() {
       <section className="card hello">
         <div>
           <h2>{member?.name}님, 안녕하세요 👋</h2>
-          <p className="muted">{member?.cohort ? `${member.cohort} ` : ''}{member?.class_name ?? ''}</p>
+          <p className="muted">{org.org_name}{member && org.groupText(member.cohort, member.class_name) ? ` · ${org.groupText(member.cohort, member.class_name)}` : ''}</p>
         </div>
         <div className="hello-role">
           <RoleBadge role={role} />

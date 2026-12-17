@@ -1,3 +1,4 @@
+import { useOrg } from '../lib/org'
 import { useState } from 'react'
 import { Navigate } from 'react-router-dom'
 import { useAuth } from '../lib/auth'
@@ -6,6 +7,7 @@ import { formatDateTime } from '../lib/format'
 /** 승인 대기 / 반려 / 탈퇴 상태 안내. 이 상태에서는 RLS 때문에 다른 데이터가 전혀 조회되지 않는다. */
 export function PendingPage() {
   const { member, role, refresh, signOut } = useAuth()
+  const org = useOrg()
   const [checking, setChecking] = useState(false)
 
   if (role) return <Navigate to="/" replace />
@@ -19,7 +21,7 @@ export function PendingPage() {
   let title = '승인 대기 중입니다 ⏳'
   let body = (
     <>
-      <p>가입 신청이 접수되었습니다. 운영진이 동문 여부를 확인한 뒤 승인하면 모든 메뉴를 이용할 수 있습니다.</p>
+      <p>가입 신청이 접수되었습니다. 운영진이 {org.member_word} 여부를 확인한 뒤 승인하면 모든 메뉴를 이용할 수 있습니다.</p>
       <p className="muted">승인 전에는 개인정보 보호를 위해 어떤 정보도 볼 수 없습니다.</p>
     </>
   )
@@ -48,7 +50,7 @@ export function PendingPage() {
           <dl className="kv">
             <dt>이름</dt><dd>{member.name}</dd>
             <dt>이메일</dt><dd>{member.email}</dd>
-            <dt>기수 / 반</dt><dd>{member.cohort ?? '-'} / {member.class_name ?? '-'}</dd>
+            {org.groupLabels.length > 0 && (<><dt>{org.groupLabels.join(' / ')}</dt><dd>{org.groupText(member.cohort, member.class_name) || '-'}</dd></>)}
             <dt>신청일</dt><dd>{formatDateTime(member.created_at)}</dd>
           </dl>
         )}

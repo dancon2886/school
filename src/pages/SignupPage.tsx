@@ -1,12 +1,14 @@
 import { useState, type FormEvent } from 'react'
 import { Link, Navigate } from 'react-router-dom'
-import { supabase, APP_NAME } from '../lib/supabase'
+import { supabase } from '../lib/supabase'
+import { useOrg } from '../lib/org'
 import { useAuth } from '../lib/auth'
 import { errorMessage } from '../lib/format'
-import { PRIVACY_CONSENT_ITEMS, PRIVACY_CONSENT_VERSION } from '../lib/privacy'
+import { privacyConsentItems, PRIVACY_CONSENT_VERSION } from '../lib/privacy'
 
 export function SignupPage() {
   const { session, loading } = useAuth()
+  const org = useOrg()
   const [form, setForm] = useState({
     email: '', password: '', password2: '', name: '', cohort: '', class_name: '', phone: '',
   })
@@ -39,8 +41,8 @@ export function SignupPage() {
         // privacy_consent 가 true 가 아니면 서버에서 가입을 거부한다.
         data: {
           name: form.name.trim(),
-          cohort: form.cohort.trim(),
-          class_name: form.class_name.trim(),
+          cohort: org.group1_label ? form.cohort.trim() : '',
+          class_name: org.group2_label ? form.class_name.trim() : '',
           phone: form.phone.trim(),
           privacy_consent: true,
           privacy_consent_version: PRIVACY_CONSENT_VERSION,
@@ -70,7 +72,7 @@ export function SignupPage() {
     <div className="auth-screen">
       <form className="card auth-card" onSubmit={onSubmit}>
         <div className="auth-brand">
-          <h1>{APP_NAME} 회원가입</h1>
+          <h1>{org.org_name} 회원가입</h1>
           <p className="muted">가입 후 관리자 승인을 거쳐 이용할 수 있습니다.</p>
         </div>
         {error && <div className="alert alert-error">{error}</div>}
@@ -93,16 +95,22 @@ export function SignupPage() {
           <span>이름 *</span>
           <input autoComplete="name" required value={form.name} onChange={set('name')} />
         </label>
-        <div className="field-row">
-          <label className="field">
-            <span>기수(졸업연도) *</span>
-            <input required placeholder="예: 30회 또는 1995" value={form.cohort} onChange={set('cohort')} />
-          </label>
-          <label className="field">
-            <span>반</span>
-            <input placeholder="예: 3반" value={form.class_name} onChange={set('class_name')} />
-          </label>
-        </div>
+        {(org.group1_label || org.group2_label) && (
+          <div className="field-row">
+            {org.group1_label && (
+              <label className="field">
+                <span>{org.group1_label}{org.group1_required && ' *'}</span>
+                <input required={org.group1_required} placeholder={org.org_type === 'alumni' ? '예: 30회 또는 1995' : ''} value={form.cohort} onChange={set('cohort')} />
+              </label>
+            )}
+            {org.group2_label && (
+              <label className="field">
+                <span>{org.group2_label}</span>
+                <input placeholder={org.group2_label === '반' ? '예: 3반' : ''} value={form.class_name} onChange={set('class_name')} />
+              </label>
+            )}
+          </div>
+        )}
         <label className="field">
           <span>휴대전화</span>
           <input type="tel" autoComplete="tel" placeholder="010-0000-0000" value={form.phone} onChange={set('phone')} />
@@ -118,7 +126,7 @@ export function SignupPage() {
           </button>
           {showConsent && (
             <dl className="consent-detail">
-              {PRIVACY_CONSENT_ITEMS.map((it) => (
+              {privacyConsentItems(org).map((it) => (
                 <div key={it.title}>
                   <dt>{it.title}</dt>
                   <dd>{it.body}</dd>

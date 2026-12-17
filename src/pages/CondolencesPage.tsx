@@ -1,3 +1,4 @@
+import { useOrg } from '../lib/org'
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
@@ -140,6 +141,7 @@ export function CondolencesPage() {
 }
 
 function CondolenceForm({ item, onCancel, onSaved }: { item: Condolence | null; onCancel: () => void; onSaved: () => void }) {
+  const org = useOrg()
   const names = useMemberNames()
   const people = useMemo(() => [...names.entries()].sort((a, b) => a[1].localeCompare(b[1], 'ko')), [names])
   const [kind, setKind] = useState<Kind>(item?.kind ?? 'wedding')
@@ -193,7 +195,7 @@ function CondolenceForm({ item, onCancel, onSaved }: { item: Condolence | null; 
         </label>
       </div>
       <label className="field"><span>제목 *</span>
-        <input required value={title} onChange={(e) => setTitle(e.target.value)} placeholder="예: 홍길동 동문 장녀 결혼" />
+        <input required value={title} onChange={(e) => setTitle(e.target.value)} placeholder={`예: 홍길동 ${org.member_word} 장녀 결혼`} />
       </label>
       <div className="field-row">
         <label className="field"><span>날짜</span>

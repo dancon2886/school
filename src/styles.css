@@ -501,3 +501,11 @@ i.ms-cell { width: 14px; min-height: 14px; vertical-align: -2px; }
 .setup-check ol { margin: 8px 0 0; padding-left: 20px; display: grid; gap: 8px; }
 .ms-upcoming { background: #fff; color: #6b7385; border: 1px solid #c9cfda; }
 .badge-dues-upcoming { background: #eef1f6; color: var(--muted); }
+.choice-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; margin: 6px 0; }
+.choice { min-height: 44px; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--text); font: inherit; font-size: 0.92rem; cursor: pointer; }
+.choice.active { border-color: var(--brand); background: var(--brand-soft); color: var(--brand-dark); font-weight: 700; }
+fieldset.field { border: 0; padding: 0; margin: 0; min-width: 0; }
+fieldset.field legend { padding: 0; margin-bottom: 4px; font-size: 0.9rem; color: var(--muted); }
+.org-form { display: flex; flex-direction: column; gap: 12px; }
+.org-preview { padding: 10px 12px; border-radius: 10px; background: var(--bg); border: 1px dashed var(--line); }
+.org-preview p { margin: 4px 0 0; }

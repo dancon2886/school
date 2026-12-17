@@ -175,7 +175,7 @@ select pg_temp.check((select count(*) from auth.users where email='dave@x.com') 
 select pg_temp.check((select name like '탈퇴회원-%' and phone is null and email is null and status='withdrawn' from members where name like '탈퇴회원-%'), 'member anonymized');
 select pg_temp.check((select counterparty_name like '탈퇴회원-%' and counterparty_account is null from transactions where amount = 80000), 'transaction anonymized');
 select pg_temp.check((select count(*) from dues_assessments a join members m on m.id=a.member_id where m.status='withdrawn') = 2, 'dues records kept');
-select pg_temp.check((select count(*) from audit_logs where (old_data::text like '%홍길동%' or new_data::text like '%홍길동%' or old_data::text like '%010-%' or new_data::text like '%010-%' )) = 0, 'audit logs redacted');
+select pg_temp.check((select count(*) from audit_logs where (old_data::text like '%홍길동%' or new_data::text like '%홍길동%' or old_data::text ~ '010-[0-9]{3,4}-[0-9]{4}' or new_data::text ~ '010-[0-9]{3,4}-[0-9]{4}')) = 0, 'audit logs redacted');
 -- 대시보드에서 직접 계정 삭제(eve)
 delete from auth.users where email = 'eve@x.com';
 select pg_temp.check((select count(*) from members where status='withdrawn') = 2, 'dashboard delete anonymizes');

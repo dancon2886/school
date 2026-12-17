@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
-import { APP_NAME, supabase } from '../lib/supabase'
+import { supabase } from '../lib/supabase'
+import { useOrg } from '../lib/org'
 import { useAuth } from '../lib/auth'
 import { BOTTOM_TABS, MENU } from '../lib/menu'
 import { RoleBadge } from './RoleBadge'
@@ -10,9 +11,10 @@ import { useMenuSettings } from '../lib/menuSettings'
 export function Layout() {
   const { member, role, signOut } = useAuth()
   const { isLocked } = useMenuSettings()
+  const org = useOrg()
   const location = useLocation()
   const current = MENU.find((m) => m.path === location.pathname || (m.path !== '/' && location.pathname.startsWith(m.path + '/')))
-  const title = current?.label ?? (location.pathname === '/me' ? '내 정보' : location.pathname === '/menu' ? '전체 메뉴' : location.pathname === '/notifications' ? '알림' : APP_NAME)
+  const title = current?.label ?? (location.pathname === '/me' ? '내 정보' : location.pathname === '/menu' ? '전체 메뉴' : location.pathname === '/notifications' ? '알림' : org.org_name)
   const unread = useUnreadCount(member?.id, location.pathname)
 
   return (
@@ -21,7 +23,7 @@ export function Layout() {
       <aside className="sidebar" aria-label="주 메뉴">
         <div className="sidebar-brand">
           <img src="/favicon.svg" alt="" width={32} height={32} />
-          <span>{APP_NAME}</span>
+          <span>{org.org_name}</span>
         </div>
         <nav>
           {MENU.map((m) => (

@@ -36,7 +36,7 @@ export const VISIBILITY_CONFIG: MenuVisibilityConfig[] = [
   { key: 'albums', label: '사진첩', description: '앨범과 사진 파일', options: ['all', 'staff', 'admin'] },
   {
     key: 'members', label: '회원 명부', options: ['all', 'staff'],
-    description: '이름·기수·반·직장 명부. 연락처·이메일은 이 설정과 관계없이 본인과 운영진만 봅니다.',
+    description: '회원 명부(이름·소속·직장). 연락처·이메일은 이 설정과 관계없이 본인과 운영진만 봅니다.',
   },
   {
     key: 'dues', label: '회비 납부 현황', options: ['all', 'staff'],

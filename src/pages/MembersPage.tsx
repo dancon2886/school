@@ -8,6 +8,7 @@ import type { DirectoryEntry } from '../lib/types'
 import { AdminButton } from '../components/AdminButton'
 import { RoleBadge } from '../components/RoleBadge'
 import { useMenuSettings } from '../lib/menuSettings'
+import { josa, useOrg } from '../lib/org'
 
 export function MembersPage() {
   const { role } = useAuth()
@@ -18,6 +19,7 @@ export function MembersPage() {
   const [showForm, setShowForm] = useState(false)
   const isStaff = hasPermission(role, 'staff')
   const { canView } = useMenuSettings()
+  const org = useOrg()
 
   async function load() {
     setLoading(true)
@@ -46,15 +48,15 @@ export function MembersPage() {
         <input
           className="search"
           type="search"
-          placeholder="이름·기수·반·직장 검색"
+          placeholder={`${['이름', ...org.groupLabels, '직장'].join('·')} 검색`}
           value={q}
           onChange={(e) => setQ(e.target.value)}
         />
         <AdminButton onClick={() => setShowForm((v) => !v)}>회원 직접 등록</AdminButton>
         <AdminButton requires="staff" variant="secondary" className="btn-sm" disabled={rows.length === 0} onClick={() =>
           downloadCsv(`회원명부_${new Date().toISOString().slice(0, 10)}.csv`,
-            ['이름', '기수', '반', '직장', '직책', '전화', '이메일', '역할'],
-            filtered.map((r) => [r.name, r.cohort, r.class_name, r.company, r.job_title, r.phone, r.email, ROLE_LABEL[r.role]]))
+            ['이름', ...(org.group1_label ? [org.group1_label] : []), ...(org.group2_label ? [org.group2_label] : []), '직장', '직책', '전화', '이메일', '역할'],
+            filtered.map((r) => [r.name, ...(org.group1_label ? [r.cohort] : []), ...(org.group2_label ? [r.class_name] : []), r.company, r.job_title, r.phone, r.email, ROLE_LABEL[r.role]]))
         }>📥 명부 엑셀</AdminButton>
       </div>
 
@@ -83,7 +85,7 @@ export function MembersPage() {
                   <b>{m.name}</b> {m.is_me && <span className="badge">나</span>}{' '}
                   {m.role !== 'member' && <RoleBadge role={m.role} />}
                   <div className="muted small">
-                    {[m.cohort, m.class_name, m.company, m.job_title].filter(Boolean).join(' · ') || '-'}
+                    {[org.groupText(m.cohort, m.class_name), m.company, m.job_title].filter(Boolean).join(' · ') || '-'}
                   </div>
                 </div>
                 <div className="contact small">
@@ -105,8 +107,9 @@ export function MembersPage() {
   )
 }
 
-/** 앱을 쓰지 않는 동문도 회비 관리를 위해 관리자가 등록할 수 있다(계정 없이 승인 상태로 생성) */
+/** 앱을 쓰지 않는 회원도 회비 관리를 위해 관리자가 등록할 수 있다(계정 없이 승인 상태로 생성) */
 function OfflineMemberForm({ onDone }: { onDone: () => void }) {
+  const org = useOrg()
   const [form, setForm] = useState({ name: '', cohort: '', class_name: '', phone: '' })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -117,8 +120,8 @@ function OfflineMemberForm({ onDone }: { onDone: () => void }) {
     setError(null)
     const { error } = await supabase.from('members').insert({
       name: form.name.trim(),
-      cohort: form.cohort.trim() || null,
-      class_name: form.class_name.trim() || null,
+      cohort: org.group1_label ? form.cohort.trim() || null : null,
+      class_name: org.group2_label ? form.class_name.trim() || null : null,
       phone: form.phone.trim() || null,
     })
     setBusy(false)
@@ -129,24 +132,30 @@ function OfflineMemberForm({ onDone }: { onDone: () => void }) {
   return (
     <form className="card" onSubmit={onSubmit}>
       <h3>회원 직접 등록</h3>
-      <p className="muted small">앱에 가입하지 않은 동문을 회비 관리 대상으로 등록합니다. (로그인 계정 없이 승인 상태로 생성)</p>
+      <p className="muted small">앱에 가입하지 않은 {josa(org.member_word, '을', '를')} 회비 관리 대상으로 등록합니다. (로그인 계정 없이 승인 상태로 생성)</p>
       {error && <div className="alert alert-error">{error}</div>}
       <div className="field-row">
         <label className="field"><span>이름 *</span>
           <input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
         </label>
-        <label className="field"><span>기수</span>
-          <input value={form.cohort} onChange={(e) => setForm({ ...form, cohort: e.target.value })} />
-        </label>
-      </div>
-      <div className="field-row">
-        <label className="field"><span>반</span>
-          <input value={form.class_name} onChange={(e) => setForm({ ...form, class_name: e.target.value })} />
-        </label>
         <label className="field"><span>휴대전화</span>
           <input type="tel" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
         </label>
       </div>
+      {(org.group1_label || org.group2_label) && (
+        <div className="field-row">
+          {org.group1_label && (
+            <label className="field"><span>{org.group1_label}</span>
+              <input value={form.cohort} onChange={(e) => setForm({ ...form, cohort: e.target.value })} />
+            </label>
+          )}
+          {org.group2_label && (
+            <label className="field"><span>{org.group2_label}</span>
+              <input value={form.class_name} onChange={(e) => setForm({ ...form, class_name: e.target.value })} />
+            </label>
+          )}
+        </div>
+      )}
       <button className="btn btn-primary" disabled={busy}>{busy ? '등록 중…' : '등록'}</button>
     </form>
   )

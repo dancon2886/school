@@ -22,6 +22,7 @@ import { CondolencesPage } from './pages/CondolencesPage'
 import { AlbumsPage } from './pages/AlbumsPage'
 import { DuesPage } from './pages/DuesPage'
 import { ReportsPage } from './pages/ReportsPage'
+import { OrgProvider } from './lib/org'
 import { NotificationsPage } from './pages/NotificationsPage'
 import { FinancePage } from './pages/FinancePage'
 import { MenuSettingsProvider } from './lib/menuSettings'
@@ -95,7 +96,9 @@ export function App() {
   if (!isSupabaseConfigured) return <ConfigMissingPage />
   return (
     <AuthProvider>
-      <AppRoutes />
+      <OrgProvider>
+        <AppRoutes />
+      </OrgProvider>
     </AuthProvider>
   )
 }

@@ -7,14 +7,17 @@ import { errorMessage, formatDateTime } from '../lib/format'
 import type { AppRole, Member } from '../lib/types'
 import { AdminButton } from '../components/AdminButton'
 import { DuesRules } from '../components/DuesRules'
+import { OrgSettingsForm } from '../components/OrgSettingsForm'
+import { useOrg } from '../lib/org'
 import { useMenuSettings, VISIBILITY_CONFIG, visibilityLabel, type MenuKey, type Visibility } from '../lib/menuSettings'
 
-type Tab = 'approval' | 'roles' | 'dues' | 'visibility'
+type Tab = 'approval' | 'roles' | 'dues' | 'visibility' | 'org'
 const TABS: { key: Tab; label: string }[] = [
   { key: 'approval', label: '가입 승인' },
   { key: 'roles', label: '역할 관리' },
   { key: 'dues', label: '회비 규칙' },
   { key: 'visibility', label: '메뉴 공개 범위' },
+  { key: 'org', label: '모임 정보' },
 ]
 
 export function AdminSettingsPage() {
@@ -38,12 +41,13 @@ export function AdminSettingsPage() {
           </button>
         ))}
       </div>
-      {tab === 'approval' ? <ApprovalTab /> : tab === 'roles' ? <RolesTab /> : tab === 'dues' ? <DuesRules /> : <VisibilityTab />}
+      {tab === 'approval' ? <ApprovalTab /> : tab === 'roles' ? <RolesTab /> : tab === 'dues' ? <DuesRules /> : tab === 'org' ? <OrgSettingsForm /> : <VisibilityTab />}
     </div>
   )
 }
 
 function ApprovalTab() {
+  const org = useOrg()
   const [rows, setRows] = useState<Member[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -103,7 +107,7 @@ function ApprovalTab() {
             {pending.map((m) => (
               <li key={m.id} className="list-item list-item-wrap">
                 <div>
-                  <b>{m.name}</b> <span className="muted">{[m.cohort, m.class_name].filter(Boolean).join(' · ')}</span>
+                  <b>{m.name}</b> <span className="muted">{org.groupText(m.cohort, m.class_name)}</span>
                   <div className="muted small">{m.email} {m.phone && `· ${m.phone}`}</div>
                   <div className="muted small">
                     신청 {formatDateTime(m.created_at)} · 개인정보 동의 {m.privacy_consent_at ? formatDateTime(m.privacy_consent_at) : '없음'}
@@ -126,7 +130,7 @@ function ApprovalTab() {
             {rejected.map((m) => (
               <li key={m.id} className="list-item list-item-wrap">
                 <div>
-                  <b>{m.name}</b> <span className="muted">{[m.cohort, m.class_name].filter(Boolean).join(' · ')}</span>
+                  <b>{m.name}</b> <span className="muted">{org.groupText(m.cohort, m.class_name)}</span>
                   <div className="muted small">{m.email} · 반려 {formatDateTime(m.rejected_at)}</div>
                   <div className="small">사유: {m.rejected_reason || '-'}</div>
                 </div>

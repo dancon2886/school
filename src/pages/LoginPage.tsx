@@ -1,10 +1,12 @@
 import { useState, type FormEvent } from 'react'
 import { Link, Navigate, useLocation } from 'react-router-dom'
-import { supabase, APP_NAME } from '../lib/supabase'
+import { supabase } from '../lib/supabase'
+import { useOrg } from '../lib/org'
 import { useAuth } from '../lib/auth'
 import { errorMessage } from '../lib/format'
 
 export function LoginPage() {
+  const org = useOrg()
   const { session, loading } = useAuth()
   const location = useLocation()
   const notice = (location.state as { notice?: string } | null)?.notice
@@ -45,8 +47,8 @@ export function LoginPage() {
       <form className="card auth-card" onSubmit={onSubmit}>
         <div className="auth-brand">
           <img src="/favicon.svg" alt="" width={56} height={56} />
-          <h1>{APP_NAME}</h1>
-          <p className="muted">동창회 통합 운영 플랫폼</p>
+          <h1>{org.org_name}</h1>
+          <p className="muted">회원·회비·행사·공지를 한 곳에서</p>
         </div>
 
         {info && <div className="alert alert-info">{info}</div>}

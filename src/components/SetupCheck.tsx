@@ -43,6 +43,12 @@ const UPDATES: Update[] = [
     probe: async () => !missingFn((await supabase.rpc('send_dues_reminders', { p_year: 1900, p_month: 13 })).error)
       && !(await supabase.from('dues_types').select('billing_cycle', { head: true })).error,
   },
+  {
+    file: '20261221000100_org_settings.sql',
+    what: '모임 정보 설정(동창회 외 모임에도 쓰기)',
+    done: '모임 정보 설정 설치 완료',
+    probe: async () => !(await supabase.from('org_settings').select('org_name', { head: true })).error,
+  },
 ]
 
 /** 관리자 대시보드: 아직 실행하지 않은 업데이트 SQL 안내 */

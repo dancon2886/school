@@ -8,6 +8,7 @@ import { currentMonth, currentYear } from '../lib/dues'
 import { AdminButton } from '../components/AdminButton'
 import { YearPicker } from '../components/YearPicker'
 import { downloadCsv } from '../lib/csv'
+import { useOrg } from '../lib/org'
 
 interface Summary {
   year: number
@@ -44,6 +45,7 @@ function niceMax(v: number): number {
 }
 
 export function ReportsPage() {
+  const org = useOrg()
   const [year, setYear] = useState(currentYear())
   const [sum, setSum] = useState<Summary | null>(null)
   const [loading, setLoading] = useState(true)
@@ -74,7 +76,7 @@ export function ReportsPage() {
         <span className="toolbar-spacer" />
         {sum && <ExportButtons year={year} sum={sum} />}
       </div>
-      <h2 className="print-only">{year}년 동창회 수입·지출 보고</h2>
+      <h2 className="print-only">{year}년 {org.org_name} 수입·지출 보고</h2>
       {error && <div className="alert alert-error">{error}</div>}
       {loading && !sum ? <p className="muted">불러오는 중…</p> : sum && (
         <>

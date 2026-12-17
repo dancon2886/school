@@ -336,7 +336,7 @@ function TypeForm({ nextOrder, onCancel, onSaved }: { nextOrder: number; onCance
       <h3>회비 종류 추가</h3>
       {error && <div className="alert alert-error">{error}</div>}
       <label className="field"><span>이름 *</span>
-        <input required value={name} onChange={(e) => setName(e.target.value)} placeholder="예: 동문회관 건립기금" />
+        <input required value={name} onChange={(e) => setName(e.target.value)} placeholder="예: 회관 건립기금" />
       </label>
       <label className="field"><span>설명</span>
         <input value={description} onChange={(e) => setDescription(e.target.value)} />
