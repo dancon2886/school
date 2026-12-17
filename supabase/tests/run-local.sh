@@ -14,3 +14,4 @@ $P -d "$DB" -t -A -f supabase/tests/scenario_phase1b.sql 2>&1 | grep -E 'OK|FAIL
 $P -d "$DB" -t -A -f supabase/tests/scenario_visibility.sql 2>&1 | grep -E 'OK|FAIL|ERROR|통과'
 $P -d "$DB" -t -A -f supabase/tests/scenario_dues.sql 2>&1 | grep -E 'OK|FAIL|ERROR|통과'
 $P -d "$DB" -t -A -f supabase/tests/scenario_org.sql 2>&1 | grep -E 'OK|FAIL|ERROR|통과'
+$P -d "$DB" -t -A -f supabase/tests/scenario_links.sql 2>&1 | grep -E 'OK|FAIL|ERROR|통과'

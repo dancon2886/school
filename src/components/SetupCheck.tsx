@@ -49,6 +49,13 @@ const UPDATES: Update[] = [
     done: '모임 정보 설정 설치 완료',
     probe: async () => !(await supabase.from('org_settings').select('org_name', { head: true })).error,
   },
+  {
+    file: '20261222000100_dues_share_links.sql',
+    what: '링크로 내 납부 현황 보기',
+    done: '납부 현황 링크 기능 설치 완료',
+    // 엉터리 열쇠로 부르면 "링크가 올바르지 않음"만 돌아온다(아무것도 안 바뀜)
+    probe: async () => !missingFn((await supabase.rpc('get_dues_by_link', { p_token: 'x' })).error),
+  },
 ]
 
 /** 관리자 대시보드: 아직 실행하지 않은 업데이트 SQL 안내 */

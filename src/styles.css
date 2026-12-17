@@ -509,3 +509,32 @@ fieldset.field legend { padding: 0; margin-bottom: 4px; font-size: 0.9rem; color
 .org-form { display: flex; flex-direction: column; gap: 12px; }
 .org-preview { padding: 10px 12px; border-radius: 10px; background: var(--bg); border: 1px dashed var(--line); }
 .org-preview p { margin: 4px 0 0; }
+
+/* ── 링크로 보는 내 회비(로그인 없음, 어르신도 보기 쉽게 큰 글씨) ── */
+.link-share { margin-top: 14px; padding: 12px; border: 1px dashed var(--border, #d9dee7); border-radius: 12px; display: grid; gap: 8px; }
+.link-share p { margin: 0; }
+.link-url { width: 100%; font-size: 14px; padding: 10px; border: 1px solid #c9cfda; border-radius: 8px; background: #f7f8fb; }
+.link-page { max-width: 560px; margin: 0 auto; padding: 20px 14px 40px; font-size: 18px; line-height: 1.55; }
+.link-page h1 { font-size: 26px; margin: 2px 0 0; }
+.link-page h2 { font-size: 20px; margin: 0 0 12px; }
+.link-head { padding: 6px 4px 14px; }
+.link-head > span { color: var(--muted, #6b7385); font-size: 17px; font-weight: 600; }
+.link-card { margin-bottom: 14px; padding: 18px; }
+.link-status { display: grid; gap: 4px; text-align: center; padding: 22px 18px; }
+.link-status.is-due { background: #fff4f3; border: 2px solid #e2665c; }
+.link-status.is-clear { background: #effaf3; border: 2px solid #2f9e5b; }
+.link-status-label { font-size: 19px; }
+.link-status-amount { font-size: 36px; line-height: 1.2; }
+.link-status.is-due .link-status-amount { color: #b42318; }
+.link-status.is-clear .link-status-amount { color: #1d6b3a; }
+.link-status-sub { color: var(--muted, #6b7385); font-size: 16px; }
+.link-months { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.link-month { display: grid; place-items: center; gap: 0; padding: 10px 2px; border-radius: 10px; border: 1px solid transparent; min-height: 64px; }
+.link-month-num { font-size: 17px; font-weight: 700; }
+.link-month-st { font-size: 15px; }
+.link-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
+.link-list li { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.link-list .badge { font-size: 15px; white-space: nowrap; }
+.link-foot { color: var(--muted, #6b7385); font-size: 15px; padding: 4px; }
+.link-foot p { margin: 0 0 6px; }
+@media print { .link-page { font-size: 14px; } }

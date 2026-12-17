@@ -14,6 +14,7 @@ import { AdminButton } from '../components/AdminButton'
 import { DuesRules } from '../components/DuesRules'
 import { YearPicker } from '../components/YearPicker'
 import { downloadCsv } from '../lib/csv'
+import { DuesLinkShare } from '../components/DuesLinkShare'
 
 const ASSESSMENT_COLS = 'id, member_id, dues_type_id, fiscal_year, period_label, amount, paid_amount, status, due_date, waived_reason, note'
 
@@ -428,6 +429,7 @@ function MemberDues({ list, memberName, typeName, onChanged }: {
           <Link to="/finance?view=match" className="small">통장 입금은 「수입·지출 → 입금 매칭」에서 연결하세요</Link>
         </div>
       )}
+      <DuesLinkShare memberId={list[0].member_id} memberName={memberName} />
     </div>
   )
 }

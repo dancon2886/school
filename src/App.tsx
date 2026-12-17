@@ -23,6 +23,7 @@ import { AlbumsPage } from './pages/AlbumsPage'
 import { DuesPage } from './pages/DuesPage'
 import { ReportsPage } from './pages/ReportsPage'
 import { OrgProvider } from './lib/org'
+import { DuesLinkPage } from './pages/DuesLinkPage'
 import { NotificationsPage } from './pages/NotificationsPage'
 import { FinancePage } from './pages/FinancePage'
 import { MenuSettingsProvider } from './lib/menuSettings'
@@ -58,6 +59,8 @@ function AppRoutes() {
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />
+      {/* 로그인 없이 링크로 보는 내 회비(열쇠는 서버가 확인) */}
+      <Route path="/d/:token" element={<DuesLinkPage />} />
       <Route path="/signup" element={<SignupPage />} />
       <Route path="/reset-password" element={<ResetPasswordPage />} />
 
