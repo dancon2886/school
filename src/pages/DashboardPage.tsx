@@ -150,7 +150,7 @@ export function DashboardPage() {
       </div>
 
       <section className="card">
-        <h3>알림</h3>
+        <div className="card-head"><h3>알림</h3><Link to="/notifications" className="small">전체 보기</Link></div>
         {notifications.length === 0 ? (
           <p className="muted">새 알림이 없습니다.</p>
         ) : (

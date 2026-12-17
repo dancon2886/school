@@ -1,7 +1,8 @@
+import { useEffect, useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
+import { APP_NAME, supabase } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
 import { BOTTOM_TABS, MENU } from '../lib/menu'
-import { APP_NAME } from '../lib/supabase'
 import { RoleBadge } from './RoleBadge'
 import { useMenuSettings } from '../lib/menuSettings'
 
@@ -10,7 +11,8 @@ export function Layout() {
   const { isLocked } = useMenuSettings()
   const location = useLocation()
   const current = MENU.find((m) => m.path === location.pathname || (m.path !== '/' && location.pathname.startsWith(m.path + '/')))
-  const title = current?.label ?? (location.pathname === '/me' ? '내 정보' : location.pathname === '/menu' ? '전체 메뉴' : APP_NAME)
+  const title = current?.label ?? (location.pathname === '/me' ? '내 정보' : location.pathname === '/menu' ? '전체 메뉴' : location.pathname === '/notifications' ? '알림' : APP_NAME)
+  const unread = useUnreadCount(member?.id, location.pathname)
 
   return (
     <div className="app-shell">
@@ -44,6 +46,9 @@ export function Layout() {
           <h1 className="topbar-title">{title}</h1>
           <div className="topbar-actions">
             <RoleBadge role={role} />
+            <NavLink to="/notifications" className="icon-btn bell-btn" aria-label={unread ? `알림 ${unread}개 안 읽음` : '알림'}>
+              🔔{unread > 0 && <span className="bell-count" aria-hidden>{unread > 99 ? '99+' : unread}</span>}
+            </NavLink>
             <NavLink to="/me" className="icon-btn" aria-label="내 정보">🙂</NavLink>
           </div>
         </header>
@@ -71,4 +76,25 @@ export function Layout() {
       </nav>
     </div>
   )
+}
+
+/** 안 읽은 알림 수. 화면을 옮길 때마다, 그리고 앱으로 돌아올 때 다시 센다 */
+function useUnreadCount(memberId: string | undefined, path: string): number {
+  const [count, setCount] = useState(0)
+  useEffect(() => {
+    if (!memberId) return
+    let alive = true
+    const check = () => {
+      void supabase.from('notifications').select('id', { count: 'exact', head: true }).is('read_at', null)
+        .then(({ count }) => { if (alive) setCount(count ?? 0) })
+    }
+    check()
+    const onVisible = () => { if (document.visibilityState === 'visible') check() }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      alive = false
+      document.removeEventListener('visibilitychange', onVisible)
+    }
+  }, [memberId, path])
+  return count
 }

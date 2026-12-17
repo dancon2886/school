@@ -22,6 +22,7 @@ import { CondolencesPage } from './pages/CondolencesPage'
 import { AlbumsPage } from './pages/AlbumsPage'
 import { DuesPage } from './pages/DuesPage'
 import { ReportsPage } from './pages/ReportsPage'
+import { NotificationsPage } from './pages/NotificationsPage'
 import { FinancePage } from './pages/FinancePage'
 import { MenuSettingsProvider } from './lib/menuSettings'
 import { MenuGate } from './components/MenuGate'
@@ -70,6 +71,7 @@ function AppRoutes() {
           <Route path="/admin" element={<AdminSettingsPage />} />
           <Route path="/me" element={<MyPage />} />
           <Route path="/menu" element={<MenuPage />} />
+          <Route path="/notifications" element={<NotificationsPage />} />
           <Route path="/dues" element={<DuesPage />} />
           <Route path="/finance" element={<MenuGate menuKey="finance"><FinancePage /></MenuGate>} />
           <Route path="/notices" element={<MenuGate menuKey="notices"><NoticesPage /></MenuGate>} />

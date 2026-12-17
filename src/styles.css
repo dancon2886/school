@@ -480,3 +480,17 @@ i.ms-cell { width: 14px; min-height: 14px; vertical-align: -2px; }
   .viz { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .bar, .bar-fill, .rate-fill, .badge, .ms-cell { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
+.bell-btn { position: relative; text-decoration: none; }
+.bell-count {
+  position: absolute; top: -4px; right: -6px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px;
+  background: #d92d20; color: #fff; font-size: 0.7rem; font-weight: 700; line-height: 18px; text-align: center; border: 2px solid var(--brand);
+}
+@media (min-width: 900px) {
+  .topbar .bell-btn { display: inline-flex; background: var(--card); border: 1px solid var(--line); color: var(--text); }
+  .bell-count { border-color: var(--bg); }
+}
+.notif-body { flex: 1; display: flex; flex-direction: column; gap: 2px; align-items: flex-start; text-align: left; background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; }
+.unread-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #d92d20; margin-right: 6px; vertical-align: 2px; }
+@media (min-width: 900px) {
+  .topbar .badge-role-member { background: var(--brand-soft); color: var(--brand); }
+}
