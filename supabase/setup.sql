@@ -2599,7 +2599,8 @@ begin
   end if;
 end
 $$;
-update public.dues_types set billing_cycle = 'once' where code = 'special' and billing_cycle = 'yearly' and not is_recurring;
+-- '필요할 때'로 만든 회비(반복 아님)는 '한 번만'으로
+update public.dues_types set billing_cycle = 'once' where billing_cycle = 'yearly' and not is_recurring;
 
 -- 월회비 기준: 매월 납부일(예: 25 → 매월 25일까지)
 alter table public.dues_policies add column if not exists due_day smallint;
@@ -2788,7 +2789,7 @@ begin
     'expense', coalesce((select sum(amount) from t where direction = 'expense'), 0),
     'balance', (select balance_after from public.transactions
                  where deleted_at is null and balance_after is not null and public.kst_date(occurred_at) <= v_to
-                 order by occurred_at desc limit 1),
+                 order by occurred_at desc, created_at desc, id desc limit 1),
     'months', (select coalesce(jsonb_agg(jsonb_build_object('month', mm,
                  'income', coalesce((select sum(amount) from t where month = mm and direction = 'income'), 0),
                  'expense', coalesce((select sum(amount) from t where month = mm and direction = 'expense'), 0))
@@ -2805,7 +2806,7 @@ begin
                         'paid', count(*) filter (where a.status = 'paid'),
                         'waived', count(*) filter (where a.status = 'waived'),
                         'amount_total', coalesce(sum(a.amount) filter (where a.status <> 'waived'), 0),
-                        'paid_total', coalesce(sum(least(a.paid_amount, a.amount)), 0)) as d
+                        'paid_total', coalesce(sum(least(a.paid_amount, a.amount)) filter (where a.status <> 'waived'), 0)) as d
                  from public.dues_assessments a
                  join public.dues_types dt on dt.id = a.dues_type_id
                 where a.deleted_at is null and a.fiscal_year = p_year
@@ -2855,8 +2856,9 @@ begin
     select a.member_id,
            count(*) as cnt,
            sum(a.amount - a.paid_amount) as due,
-           min(case when dt.billing_cycle = 'monthly' and a.period_label ~ '^[0-9]{2}$'
-                    then ltrim(a.period_label, '0') || '월 ' || dt.name else dt.name end) as sample
+           (array_agg(case when dt.billing_cycle = 'monthly' and a.period_label ~ '^[0-9]{2}$'
+                           then ltrim(a.period_label, '0') || '월 ' || dt.name else dt.name end
+                      order by dt.sort_order, a.period_label))[1] as sample
       from public.dues_assessments a
       join public.dues_types dt on dt.id = a.dues_type_id
       join public.members m on m.id = a.member_id
@@ -2864,13 +2866,17 @@ begin
        and a.fiscal_year = p_year
        and a.status in ('unpaid', 'partial')
        and m.status = 'approved' and m.deleted_at is null
+       -- 월회비는 이번 달까지 온 것만(미리 부과해 둔 다음 달 이후는 아직 낼 때가 아님)
+       and (a.period_label !~ '^[0-9]{2}$'
+            or a.fiscal_year * 100 + a.period_label::int
+               <= to_char(now() at time zone 'Asia/Seoul', 'YYYYMM')::int)
        and (p_month is null
             or (dt.billing_cycle = 'monthly' and a.period_label = lpad(p_month::text, 2, '0')))
      group by a.member_id
   loop
     if exists (select 1 from public.notifications n
                 where n.member_id = r.member_id and n.link = '/dues'
-                  and n.title like '회비 미납 안내%' and n.created_at > now() - interval '12 hours') then
+                  and n.title = v_title and n.created_at > now() - interval '12 hours') then
       v_skipped := v_skipped + 1;
       continue;
     end if;

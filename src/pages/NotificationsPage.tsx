@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { errorMessage, formatDateTime } from '../lib/format'
 import type { NotificationRow } from '../lib/types'
+import { notifyNotificationsChanged } from '../lib/notifications'
 
 /** 내 알림 전체. 누르면 읽음 처리 후 관련 화면으로 이동 */
 export function NotificationsPage() {
@@ -29,6 +30,7 @@ export function NotificationsPage() {
   async function markRead(id: string) {
     await supabase.rpc('mark_notification_read', { p_notification_id: id })
     setRows((list) => list.map((n) => (n.id === id ? { ...n, read_at: n.read_at ?? new Date().toISOString() } : n)))
+    notifyNotificationsChanged()
   }
 
   async function open(n: NotificationRow) {
@@ -40,13 +42,14 @@ export function NotificationsPage() {
     const unread = rows.filter((n) => !n.read_at)
     await Promise.all(unread.map((n) => supabase.rpc('mark_notification_read', { p_notification_id: n.id })))
     await load()
-    navigate('/notifications', { replace: true }) // 위쪽 종 표시 숫자 새로 세기
+    notifyNotificationsChanged()
   }
 
   async function remove(id: string) {
     const { error } = await supabase.from('notifications').delete().eq('id', id)
     if (error) return setError(errorMessage(error))
     setRows((list) => list.filter((n) => n.id !== id))
+    notifyNotificationsChanged()
   }
 
   const unreadCount = rows.filter((n) => !n.read_at).length

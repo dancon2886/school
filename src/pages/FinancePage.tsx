@@ -211,6 +211,7 @@ function TxnDetail({ t, onChanged }: { t: Txn; onChanged: () => void }) {
           </select>
           <select value={t.event_id ?? ''} onChange={(e) => setEvent(e.target.value)} aria-label="행사 연결">
             <option value="">행사 연결 안 함</option>
+            {t.event_id && !linked && <option value={t.event_id}>연결된 행사(2년 넘은 행사)</option>}
             {events.map((e) => <option key={e.id} value={e.id}>{eventLabel(e)}</option>)}
           </select>
           <AdminButton variant="secondary" className="btn-sm" onClick={correct}>정정 거래 추가</AdminButton>

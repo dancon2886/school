@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
 import { MENU } from '../lib/menu'
@@ -10,10 +10,12 @@ import type { NotificationRow } from '../lib/types'
 import { RoleBadge } from '../components/RoleBadge'
 import { SetupCheck } from '../components/SetupCheck'
 import { useMenuSettings } from '../lib/menuSettings'
-import { currentMonth, currentYear, type DuesType } from '../lib/dues'
+import { currentMonth, currentYear, dueNow, type Assessment, type DuesType } from '../lib/dues'
+import { notifyNotificationsChanged } from '../lib/notifications'
 
 export function DashboardPage() {
   const { member, role } = useAuth()
+  const navigate = useNavigate()
   const { isLocked } = useMenuSettings()
   const [unpaid, setUnpaid] = useState<number | null>(null)
   const [pendingCount, setPendingCount] = useState<number | null>(null)
@@ -28,11 +30,13 @@ export function DashboardPage() {
     // 내 미납 회비: RLS 때문에 일반회원은 본인 부과 건만 조회된다
     supabase
       .from('dues_assessments')
-      .select('amount, paid_amount, status')
+      .select('amount, paid_amount, status, fiscal_year, period_label')
       .eq('member_id', member.id)
+      .is('deleted_at', null)
       .in('status', ['unpaid', 'partial'])
       .then(({ data }) => {
-        setUnpaid((data ?? []).reduce((s, a) => s + (a.amount - a.paid_amount), 0))
+        // 미리 부과해 둔 다음 달 이후 월회비는 빼고, 지금까지 낼 금액만
+        setUnpaid(((data ?? []) as Assessment[]).reduce((s, a) => s + dueNow(a), 0))
       })
 
     supabase
@@ -74,6 +78,7 @@ export function DashboardPage() {
   async function markRead(id: string) {
     await supabase.rpc('mark_notification_read', { p_notification_id: id })
     setNotifications((list) => list.map((n) => (n.id === id ? { ...n, read_at: new Date().toISOString() } : n)))
+    notifyNotificationsChanged()
   }
 
   return (
@@ -161,7 +166,14 @@ export function DashboardPage() {
             {notifications.map((n) => (
               <li key={n.id} className={`list-item ${n.read_at ? 'is-read' : ''}`}>
                 <div>
-                  {n.link ? <Link to={n.link} onClick={() => !n.read_at && markRead(n.id)}><b>{n.title}</b></Link> : <b>{n.title}</b>}
+                  {n.link ? (
+                    <Link to={n.link} onClick={async (ev) => {
+                      if (n.read_at) return
+                      ev.preventDefault()
+                      await markRead(n.id)
+                      navigate(n.link!)
+                    }}><b>{n.title}</b></Link>
+                  ) : <b>{n.title}</b>}
                   {n.body && <p className="small">{n.body}</p>}
                   <span className="muted small">{formatDateTime(n.created_at)}</span>
                 </div>
@@ -198,6 +210,9 @@ async function checkMonthlyDues(): Promise<string[]> {
   const { data: types } = await supabase.from('dues_types').select('*').is('deleted_at', null).eq('is_active', true)
   const monthly = ((types ?? []) as DuesType[]).filter((t) => t.billing_cycle === 'monthly')
   const todo: string[] = []
+  // 다른 회비(연회비 등)를 이미 쓰고 있으면 '월회비 금액 미정'은 알리지 않는다
+  const { count: anyPolicy } = await supabase.from('dues_policies').select('id', { count: 'exact', head: true })
+    .eq('fiscal_year', y).is('superseded_at', null).is('deleted_at', null)
   for (const t of monthly) {
     const [{ count: policies }, { count: assessed }] = await Promise.all([
       supabase.from('dues_policies').select('id', { count: 'exact', head: true })
@@ -205,7 +220,7 @@ async function checkMonthlyDues(): Promise<string[]> {
       supabase.from('dues_assessments').select('id', { count: 'exact', head: true })
         .eq('dues_type_id', t.id).eq('fiscal_year', y).eq('period_label', label).is('deleted_at', null),
     ])
-    if (!policies) todo.push(`${y}년 ${t.name}: 금액이 아직 정해지지 않았습니다.`)
+    if (!policies && !anyPolicy) todo.push(`${y}년 ${t.name}: 금액이 아직 정해지지 않았습니다.`)
     else if (!assessed) todo.push(`${m}월 ${t.name}: 아직 회원에게 부과하지 않았습니다.`)
   }
   return todo

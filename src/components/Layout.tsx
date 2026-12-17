@@ -4,6 +4,7 @@ import { APP_NAME, supabase } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
 import { BOTTOM_TABS, MENU } from '../lib/menu'
 import { RoleBadge } from './RoleBadge'
+import { onNotificationsChanged } from '../lib/notifications'
 import { useMenuSettings } from '../lib/menuSettings'
 
 export function Layout() {
@@ -91,8 +92,10 @@ function useUnreadCount(memberId: string | undefined, path: string): number {
     check()
     const onVisible = () => { if (document.visibilityState === 'visible') check() }
     document.addEventListener('visibilitychange', onVisible)
+    const off = onNotificationsChanged(check)
     return () => {
       alive = false
+      off()
       document.removeEventListener('visibilitychange', onVisible)
     }
   }, [memberId, path])

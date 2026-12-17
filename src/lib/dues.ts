@@ -114,3 +114,30 @@ export function monthRanges(labels: Iterable<string | number>): string {
   }
   return parts.join(', ')
 }
+
+/** 월회비 부과 건이면 그 달(1~12), 아니면 null */
+export function periodMonth(a: Pick<Assessment, 'period_label'>): number | null {
+  return /^[0-9]{2}$/.test(a.period_label ?? '') ? Number(a.period_label) : null
+}
+
+/**
+ * 지금 낼 때가 된 부과 건인가. 월회비는 이번 달까지(미리 부과해 둔 다음 달 이후는 '예정'),
+ * 그 밖의 회비는 부과되면 바로 낼 대상.
+ */
+export function isDueNow(a: Pick<Assessment, 'fiscal_year' | 'period_label'>): boolean {
+  const m = periodMonth(a)
+  if (m === null) return true
+  return a.fiscal_year * 100 + m <= currentYear() * 100 + currentMonth()
+}
+
+/** 지금까지 내야 했는데 아직 안 낸 금액 */
+export function dueNow(a: Pick<Assessment, 'amount' | 'paid_amount' | 'status' | 'fiscal_year' | 'period_label'>): number {
+  return isDueNow(a) ? remaining(a) : 0
+}
+
+/** 화면 표시용 상태: 아직 때가 안 된 미납 월회비는 '예정' */
+export type ShownStatus = AssessmentStatus | 'upcoming'
+export const SHOWN_LABEL: Record<ShownStatus, string> = { ...STATUS_LABEL, upcoming: '예정' }
+export function shownStatus(a: Pick<Assessment, 'status' | 'fiscal_year' | 'period_label'>): ShownStatus {
+  return a.status === 'unpaid' && !isDueNow(a) ? 'upcoming' : a.status
+}

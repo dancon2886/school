@@ -7,8 +7,8 @@ import { errorMessage, formatDate, formatWon } from '../lib/format'
 import { nameOf, useMemberNames } from '../lib/useMemberNames'
 import { useMenuSettings } from '../lib/menuSettings'
 import {
-  assessmentTitle, byPeriod, currentMonth, currentYear, cycleOf, parseWon, remaining, STATUS_LABEL, todayKst,
-  type Assessment, type AssessmentStatus, type DuesType,
+  assessmentTitle, byPeriod, currentMonth, currentYear, cycleOf, dueNow, parseWon, periodMonth, remaining, SHOWN_LABEL, shownStatus, todayKst, type ShownStatus,
+  type Assessment, type DuesType,
 } from '../lib/dues'
 import { AdminButton } from '../components/AdminButton'
 import { DuesRules } from '../components/DuesRules'
@@ -75,6 +75,10 @@ function DuesStatus() {
     setTypes((t.data as DuesType[]) ?? [])
     setMine((my.data as Assessment[]) ?? [])
     setAll((everyone.data as Assessment[]) ?? [])
+    // 그 해 월회비가 하나도 없으면(연회비만 쓰는 경우 등) '1년 전체'로 보여 준다
+    const anyMonthly = [...((everyone.data as Assessment[]) ?? []), ...((my.data as Assessment[]) ?? [])]
+      .some((a) => a.fiscal_year === year && periodMonth(a) !== null)
+    if (!anyMonthly) setMonth(0)
   }, [member, year, seeAll])
 
   useEffect(() => {
@@ -100,7 +104,7 @@ function DuesStatus() {
     }
     let rows = [...m.entries()].map(([id, list]) => {
       list.sort(sorter)
-      return { id, name: nameOf(names, id), list, due: list.filter(inView).reduce((s, a) => s + remaining(a), 0), shown: list.some(inView) }
+      return { id, name: nameOf(names, id), list, due: list.filter(inView).reduce((s, a) => s + dueNow(a), 0), shown: list.some(inView) }
     }).filter((r) => r.shown)
     if (onlyUnpaid) rows = rows.filter((r) => r.due > 0)
     if (q.trim()) rows = rows.filter((r) => r.name.includes(q.trim()))
@@ -111,16 +115,17 @@ function DuesStatus() {
   function exportStatus() {
     const monthly = types.filter((t) => cycleOf(t) === 'monthly' && all.some((a) => a.dues_type_id === t.id))
     const others = types.filter((t) => cycleOf(t) !== 'monthly' && all.some((a) => a.dues_type_id === t.id))
-    const cell = (a?: Assessment) => !a ? '' : a.status === 'paid' ? '완납' : a.status === 'waived' ? '면제' : a.status === 'partial' ? `일부 ${a.paid_amount}` : '미납'
+    const cell = (a?: Assessment) => !a ? '' : a.status === 'partial' ? `일부 ${a.paid_amount}` : SHOWN_LABEL[shownStatus(a)]
     const header = ['이름',
       ...monthly.flatMap((t) => Array.from({ length: 12 }, (_, i) => `${t.name} ${i + 1}월`)),
-      ...others.map((t) => t.name), '납부 합계', '남은 금액']
+      ...others.map((t) => t.name), '납부 합계', '지금까지 미납', '앞으로 낼 금액']
     const rows = byMember.map((r) => [
       r.name,
       ...monthly.flatMap((t) => Array.from({ length: 12 }, (_, i) => cell(r.list.find((a) => a.dues_type_id === t.id && Number(a.period_label) === i + 1)))),
       ...others.map((t) => cell(r.list.find((a) => a.dues_type_id === t.id))),
       r.list.reduce((s, a) => s + Math.min(a.paid_amount, a.amount), 0),
-      r.list.reduce((s, a) => s + remaining(a), 0),
+      r.list.reduce((s, a) => s + dueNow(a), 0),
+      r.list.reduce((s, a) => s + remaining(a) - dueNow(a), 0),
     ])
     downloadCsv(`${year}년_회비_납부현황.csv`, header, rows)
   }
@@ -128,7 +133,7 @@ function DuesStatus() {
   const mineSorted = [...mine].sort(sorter)
   const myThisYear = mineSorted.filter((a) => a.fiscal_year === year)
   const myPast = mineSorted.filter((a) => a.fiscal_year < year)
-  const myDue = mine.reduce((s, a) => s + remaining(a), 0)
+  const myDue = mine.reduce((s, a) => s + dueNow(a), 0)
   const myOthers = [...myPast, ...myThisYear.filter((a) => !isMonthly(a.dues_type_id))]
   const myMonthlyTypes = types.filter((t) => cycleOf(t) === 'monthly' && myThisYear.some((a) => a.dues_type_id === t.id))
 
@@ -168,7 +173,7 @@ function DuesStatus() {
                       {a.due_date && ` · 기한 ${formatDate(a.due_date)}`}
                     </div>
                   </div>
-                  <StatusBadge status={a.status} />
+                  <StatusBadge status={shownStatus(a)} />
                 </li>
               ))}
             </ul>}
@@ -203,8 +208,8 @@ function DuesStatus() {
                 })}
               </div>
             )}
-            {viewList.some((a) => a.status === 'unpaid' || a.status === 'partial') && (
-              <ReminderButton year={year} month={month} unpaidMembers={new Set(viewList.filter((a) => a.status === 'unpaid' || a.status === 'partial').map((a) => a.member_id)).size} />
+            {viewList.some((a) => dueNow(a) > 0) && (
+              <ReminderButton year={year} month={month} unpaidMembers={new Set(viewList.filter((a) => dueNow(a) > 0).map((a) => a.member_id)).size} />
             )}
           </section>
 
@@ -230,7 +235,7 @@ function DuesStatus() {
                         {month === 0 && (
                           <span className="chip-row">
                             {r.list.filter((a) => !isMonthly(a.dues_type_id)).map((a) => (
-                              <StatusBadge key={a.id} status={a.status} label={`${typeName(a.dues_type_id)} ${STATUS_LABEL[a.status]}`} />
+                              <StatusBadge key={a.id} status={shownStatus(a)} label={`${typeName(a.dues_type_id)} ${SHOWN_LABEL[shownStatus(a)]}`} />
                             ))}
                           </span>
                         )}
@@ -308,8 +313,8 @@ function MonthStrip({ list, highlight, label }: { list: Assessment[]; highlight?
       <span className="month-strip">
         {Array.from({ length: 12 }, (_, i) => i + 1).map((m) => {
           const a = byMonth.get(m)
-          const st = a?.status ?? 'none'
-          const text = a ? `${m}월 ${STATUS_LABEL[a.status]}${a.status === 'partial' ? ` (${formatWon(a.paid_amount)})` : ''}` : `${m}월 부과 안 됨`
+          const st = a ? shownStatus(a) : 'none'
+          const text = a ? `${m}월 ${SHOWN_LABEL[st as ShownStatus]}${a.status === 'partial' ? ` (${formatWon(a.paid_amount)})` : ''}` : `${m}월 부과 안 됨`
           return (
             <span key={m} className={`ms-cell ms-${st} ${highlight === m ? 'ms-current' : ''}`} title={text} aria-label={text}>{m}</span>
           )
@@ -325,14 +330,15 @@ function StripLegend() {
       <span><i className="ms-cell ms-paid" /> 완납</span>
       <span><i className="ms-cell ms-partial" /> 일부</span>
       <span><i className="ms-cell ms-unpaid" /> 미납</span>
+      <span><i className="ms-cell ms-upcoming" /> 예정</span>
       <span><i className="ms-cell ms-waived" /> 면제</span>
       <span><i className="ms-cell ms-none" /> 부과 안 됨</span>
     </p>
   )
 }
 
-function StatusBadge({ status, label }: { status: AssessmentStatus; label?: string }) {
-  return <span className={`badge badge-dues-${status}`}>{label ?? STATUS_LABEL[status]}</span>
+function StatusBadge({ status, label }: { status: ShownStatus; label?: string }) {
+  return <span className={`badge badge-dues-${status}`}>{label ?? SHOWN_LABEL[status]}</span>
 }
 
 interface PaymentRow {
@@ -393,7 +399,7 @@ function MemberDues({ list, memberName, typeName, onChanged }: {
           <li key={a.id} className="list-item list-item-col">
             <div className="card-head">
               <span><b>{assessmentTitle(a, typeName(a.dues_type_id))}</b> {formatWon(a.amount)}</span>
-              <StatusBadge status={a.status} />
+              <StatusBadge status={shownStatus(a)} />
             </div>
             {a.waived_reason && <span className="muted small">면제 사유: {a.waived_reason}</span>}
             {payments.filter((p) => p.assessment_id === a.id).map((p) => (

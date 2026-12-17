@@ -87,7 +87,7 @@ export function ReportsPage() {
             </div>
             <div className="card stat"><span className="stat-label">{year === currentYear() ? '현재' : `${year}년 말`} 통장 잔액</span><span className="stat-value money">{sum.balance === null ? '-' : formatWon(sum.balance)}</span></div>
           </div>
-          <MonthlyChart sum={sum} />
+          <MonthlyChart key={sum.year} sum={sum} />
           <CategoryBreakdown sum={sum} />
           <DuesRates sum={sum} />
         </>

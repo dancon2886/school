@@ -61,7 +61,10 @@ export function DuesRules() {
       people[r.dues_type_id] ??= new Set()
       people[r.dues_type_id].add(r.member_id)
       if (r.period_label) s[r.dues_type_id].months.add(r.period_label)
-      if (r.paid_amount === 0 && !r.waived_at) s[r.dues_type_id].untouched.push({ id: r.id, amount: r.amount })
+      // 월회비는 지난 달 금액은 그대로 두고 이번 달부터만 새 금액에 맞춘다
+      const pm = /^[0-9]{2}$/.test(r.period_label ?? '') ? Number(r.period_label) : null
+      const notPast = pm === null || year * 100 + pm >= currentYear() * 100 + currentMonth()
+      if (r.paid_amount === 0 && !r.waived_at && notPast) s[r.dues_type_id].untouched.push({ id: r.id, amount: r.amount })
     }
     for (const k of Object.keys(s)) s[k].assessed = people[k].size
     setStats(s)
@@ -93,9 +96,11 @@ export function DuesRules() {
   async function syncUnpaid(t: DuesType, pol: DuesPolicy) {
     const list = (stats[t.id]?.untouched ?? []).filter((r) => r.amount !== pol.amount)
     if (!list.length) return
-    if (!confirm(`아직 한 푼도 내지 않은 ${list.length}건의 ${year}년 ${t.name}을(를) ${formatWon(pol.amount)}(으)로 바꿀까요?\n(일부라도 낸 회원과 면제된 회원은 그대로 둡니다)`)) return
+    const monthly = cycleOf(t) === 'monthly'
+    if (!confirm(`아직 한 푼도 내지 않은 ${list.length}건의 ${year}년 ${t.name}을(를) ${formatWon(pol.amount)}(으)로 바꿀까요?\n(일부라도 낸 회원과 면제된 회원${monthly ? ', 지난 달 회비' : ''}는 그대로 둡니다)`)) return
+    // 월회비는 달마다 납부일이 따로 계산돼 있으므로 기한은 건드리지 않는다
     const { error } = await supabase.from('dues_assessments')
-      .update({ amount: pol.amount, policy_id: pol.id, due_date: pol.due_date })
+      .update(monthly ? { amount: pol.amount, policy_id: pol.id } : { amount: pol.amount, policy_id: pol.id, due_date: pol.due_date })
       .in('id', list.map((r) => r.id)).eq('paid_amount', 0).is('waived_at', null)
     if (error) return setError(errorMessage(error))
     setInfo(`${list.length}건의 부과 금액을 바꿨습니다.`)
@@ -318,7 +323,11 @@ function TypeForm({ nextOrder, onCancel, onSaved }: { nextOrder: number; onCance
       sort_order: nextOrder,
     })
     setBusy(false)
-    if (error) return setError(errorMessage(error))
+    if (error) {
+      return setError(/billing_cycle/.test(error.message)
+        ? '회비 종류를 추가하려면 Supabase 에 업데이트 SQL(20261220000100_monthly_dues_and_reports.sql)을 먼저 실행해야 합니다. 대시보드의 안내를 따라 주세요.'
+        : errorMessage(error))
+    }
     onSaved()
   }
 
