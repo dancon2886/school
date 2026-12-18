@@ -10,6 +10,8 @@ import { YearPicker } from '../components/YearPicker'
 import { BankImport } from '../components/BankImport'
 import { DuesMatching } from '../components/DuesMatching'
 import { eventLabel, useEventOptions } from '../lib/useEventOptions'
+import { ReceiptBox, ReceiptPicker } from '../components/Receipts'
+import { draftsTotal, uploadReceipt, type ReceiptDraft } from '../lib/receipts'
 
 interface Txn {
   id: string
@@ -23,6 +25,9 @@ interface Txn {
   source: 'manual' | 'csv' | 'correction'
   event_id: string | null
   is_mine: boolean
+  /** 업데이트 SQL(20261227) 전에는 없음 */
+  receipt_count?: number
+  receipt_total?: number | null
 }
 
 type View = 'list' | 'import' | 'match'
@@ -59,6 +64,7 @@ function TxnList() {
   const [error, setError] = useState<string | null>(null)
   const [dir, setDir] = useState<'all' | 'income' | 'expense'>('all')
   const [category, setCategory] = useState<string>('')
+  const [noReceipt, setNoReceipt] = useState(false)
   const [adding, setAdding] = useState(false)
   const [openId, setOpenId] = useState<string | null>(null)
 
@@ -79,8 +85,11 @@ function TxnList() {
   const expense = rows.filter((r) => r.direction === 'expense').reduce((s, r) => s + r.amount, 0)
   const lastBalance = rows.find((r) => r.balance_after !== null)?.balance_after ?? null
   const categories = useMemo(() => [...new Set(rows.map((r) => r.category ?? '미분류'))], [rows])
+  const receiptsOn = rows.some((r) => r.receipt_count !== undefined)
+  const missingReceipt = (r: Txn) => r.direction === 'expense' && r.source !== 'correction' && r.receipt_count === 0
+  const missingCount = rows.filter(missingReceipt).length
   const shown = rows.filter((r) =>
-    (dir === 'all' || r.direction === dir) && (!category || (r.category ?? '미분류') === category))
+    (dir === 'all' || r.direction === dir) && (!category || (r.category ?? '미분류') === category) && (!noReceipt || missingReceipt(r)))
 
   // 월별 합계
   const months = useMemo(() => {
@@ -135,6 +144,12 @@ function TxnList() {
             <option value="">모든 분류</option>
             {categories.map((c) => <option key={c} value={c}>{c}</option>)}
           </select>
+          {isStaff && receiptsOn && (
+            <label className="checkbox small">
+              <input type="checkbox" checked={noReceipt} onChange={(e) => setNoReceipt(e.target.checked)} />
+              <span>영수증 없는 지출만 ({missingCount}건)</span>
+            </label>
+          )}
         </div>
         {!isStaff && <p className="muted small">개인정보 보호를 위해 다른 회원의 이름은 가려서(홍*동) 보입니다.</p>}
         {loading ? <p className="muted">불러오는 중…</p> : shown.length === 0 ? (
@@ -146,6 +161,10 @@ function TxnList() {
                 <button type="button" className="row-button txn-row" onClick={() => setOpenId(openId === t.id ? null : t.id)}>
                   <span className="txn-main">
                     <b>{t.counterparty_name ?? '-'}</b>{t.is_mine && <span className="badge">나</span>}
+                    {!!t.receipt_count && (
+                      <span className={`badge ${t.receipt_total != null && t.receipt_total !== t.amount ? 'badge-dues-partial' : 'badge-dues-paid'}`} title="영수증·증빙">🧾{t.receipt_count}</span>
+                    )}
+                    {isStaff && missingReceipt(t) && <span className="badge badge-dues-upcoming">영수증 없음</span>}
                     <span className={`txn-amount ${t.direction}`}>{t.direction === 'income' ? '+' : '-'}{formatWon(t.amount)}</span>
                   </span>
                   <span className="muted small">
@@ -203,6 +222,7 @@ function TxnDetail({ t, onChanged }: { t: Txn; onChanged: () => void }) {
         {t.event_id && <div className="kv-row"><dt>연결 행사</dt><dd>{linked ? eventLabel(linked) : '행사'}</dd></div>}
         <div className="kv-row"><dt>등록 방식</dt><dd>{t.source === 'csv' ? '통장 내역 올리기' : t.source === 'correction' ? '정정 거래' : '직접 입력'}</dd></div>
       </dl>
+      {t.receipt_count !== undefined && <ReceiptBox transactionId={t.id} amount={t.amount} count={t.receipt_count} total={t.receipt_total} onChanged={onChanged} />}
       {isAdmin && (
         <div className="btn-row">
           <select value={t.category ?? ''} onChange={(e) => setCategory(e.target.value)} aria-label="분류 바꾸기">
@@ -232,6 +252,15 @@ function TxnForm({ onCancel, onSaved }: { onCancel: () => void; onSaved: () => v
   const events = useEventOptions(true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [drafts, setDrafts] = useState<ReceiptDraft[]>([])
+  const receiptSum = draftsTotal(drafts)
+
+  // 영수증 금액을 적으면 거래 금액이 비어 있을 때 합계로 채운다
+  function onDrafts(d: ReceiptDraft[]) {
+    setDrafts(d)
+    const sum = draftsTotal(d)
+    if (sum !== null && (!amount || parseWon(amount) === receiptSum)) setAmount(sum.toLocaleString('ko-KR'))
+  }
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault()
@@ -239,7 +268,7 @@ function TxnForm({ onCancel, onSaved }: { onCancel: () => void; onSaved: () => v
     if (!n) return setError('금액을 입력하세요.')
     setBusy(true)
     setError(null)
-    const { error } = await supabase.from('transactions').insert({
+    const { data, error } = await supabase.from('transactions').insert({
       occurred_at: `${date}T12:00:00+09:00`,
       direction,
       amount: n,
@@ -248,9 +277,20 @@ function TxnForm({ onCancel, onSaved }: { onCancel: () => void; onSaved: () => v
       description: description.trim() || null,
       event_id: eventId || null,
       source: 'manual',
-    })
+    }).select('id').single()
+    if (error) {
+      setBusy(false)
+      return setError(errorMessage(error))
+    }
+    const errs: string[] = []
+    for (const d of drafts) {
+      const e = await uploadReceipt((data as { id: string }).id, d)
+      if (e) errs.push(e)
+    }
     setBusy(false)
-    if (error) return setError(errorMessage(error))
+    if (errs.length) {
+      alert(`거래는 저장했지만 영수증 일부를 올리지 못했습니다.\n${errs.join('\n')}\n\n거래를 눌러 다시 붙여 주세요.`)
+    }
     onSaved()
   }
 
@@ -287,8 +327,16 @@ function TxnForm({ onCancel, onSaved }: { onCancel: () => void; onSaved: () => v
           </select>
         </label>
       )}
+      <fieldset className="field receipt-field">
+        <legend>영수증·증빙 (선택)</legend>
+        <p className="muted small">영수증 사진이나 결제 화면 스크린샷을 붙이고 장마다 금액을 적으면, 합계가 위 금액에 자동으로 들어갑니다.</p>
+        <ReceiptPicker drafts={drafts} onChange={onDrafts} />
+        {receiptSum !== null && parseWon(amount) !== receiptSum && (
+          <p className="small">영수증 합계 {formatWon(receiptSum)} ≠ 거래 금액 {amount}원 <button type="button" className="link-btn" onClick={() => setAmount(receiptSum.toLocaleString('ko-KR'))}>합계로 맞추기</button></p>
+        )}
+      </fieldset>
       <div className="btn-row">
-        <button className="btn btn-primary" disabled={busy}>{busy ? '저장 중…' : '저장'}</button>
+        <button className="btn btn-primary" disabled={busy}>{busy ? (drafts.length ? '저장·영수증 올리는 중…' : '저장 중…') : '저장'}</button>
         <button type="button" className="btn btn-ghost" onClick={onCancel}>취소</button>
       </div>
     </form>

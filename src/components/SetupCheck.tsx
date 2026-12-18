@@ -81,6 +81,12 @@ const UPDATES: Update[] = [
     // 동의 없이 부르면 "동의가 필요합니다"만 돌아온다(아무것도 안 만듦)
     probe: async () => !missingFn((await supabase.rpc('complete_social_signup', { p_name: '', p_privacy_consent: false })).error),
   },
+  {
+    file: '20261227000100_transaction_receipts.sql',
+    what: '지출 영수증 첨부',
+    done: '영수증 첨부 설치 완료',
+    probe: async () => !(await supabase.from('transaction_receipts').select('id', { count: 'exact', head: true })).error,
+  },
 ]
 
 /** 관리자 대시보드: 아직 실행하지 않은 업데이트 SQL 안내 (휴대폰에서도 「복사 → 붙여넣기 → Run」 한 번이면 끝) */

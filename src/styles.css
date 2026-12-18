@@ -607,3 +607,19 @@ html.big-text .stat-label { color: var(--text); }
 .btn-kakao:hover:not(:disabled) { background: #f5dc00; }
 .auth-divider { display: flex; align-items: center; gap: 10px; margin: 14px 0 10px; color: var(--muted); font-size: 0.85rem; }
 .auth-divider::before, .auth-divider::after { content: ''; flex: 1; height: 1px; background: var(--line); }
+
+/* 영수증·증빙 */
+.receipt-box { margin-top: 10px; padding: 10px 12px; border-radius: 10px; background: #f6f8fb; display: grid; gap: 8px; }
+.receipt-box .card-head { margin: 0; }
+.receipt-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(90px, 120px)); gap: 10px; }
+.receipt-item { margin: 0; display: grid; gap: 4px; }
+.receipt-thumb { width: 100%; aspect-ratio: 3 / 4; object-fit: cover; border-radius: 8px; border: 1px solid var(--line); background: #fff; display: block; }
+.receipt-file { display: grid; place-items: center; font-size: 2rem; }
+.receipt-actions { display: flex; gap: 10px; }
+.receipt-picker { display: grid; gap: 8px; }
+.receipt-draft { display: grid; grid-template-columns: 64px 1fr auto; gap: 8px; align-items: center; }
+.receipt-draft .receipt-thumb { width: 64px; }
+.receipt-draft-fields { display: grid; gap: 6px; }
+.receipt-draft-fields input { min-height: 40px; }
+.receipt-field { border: 1px dashed var(--line); border-radius: 10px; padding: 10px 12px; }
+.receipt-field legend { font-size: 0.88rem; color: var(--muted); font-weight: 600; padding: 0 4px; }
