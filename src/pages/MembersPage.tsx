@@ -1,3 +1,4 @@
+import { saveDuesStart } from '../components/DuesStart'
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
@@ -110,7 +111,7 @@ export function MembersPage() {
 /** 앱을 쓰지 않는 회원도 회비 관리를 위해 관리자가 등록할 수 있다(계정 없이 승인 상태로 생성) */
 function OfflineMemberForm({ onDone }: { onDone: () => void }) {
   const org = useOrg()
-  const [form, setForm] = useState({ name: '', cohort: '', class_name: '', phone: '' })
+  const [form, setForm] = useState({ name: '', cohort: '', class_name: '', phone: '', start: '' })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -118,14 +119,24 @@ function OfflineMemberForm({ onDone }: { onDone: () => void }) {
     e.preventDefault()
     setBusy(true)
     setError(null)
-    const { error } = await supabase.from('members').insert({
+    const { data, error } = await supabase.from('members').insert({
       name: form.name.trim(),
       cohort: org.group1_label ? form.cohort.trim() || null : null,
       class_name: org.group2_label ? form.class_name.trim() || null : null,
       phone: form.phone.trim() || null,
-    })
+    }).select('id').single()
+    if (error) {
+      setBusy(false)
+      return setError(errorMessage(error))
+    }
+    if (form.start) {
+      const r = await saveDuesStart((data as { id: string }).id, form.start)
+      if (r.error) {
+        setBusy(false)
+        return setError(r.missing ? '등록은 됐지만, 회비 시작 달은 업데이트 SQL(20261224) 실행 후 쓸 수 있습니다.' : `등록은 됐지만 회비 시작 달 저장에 실패했습니다: ${r.error}`)
+      }
+    }
     setBusy(false)
-    if (error) return setError(errorMessage(error))
     onDone()
   }
 
@@ -156,6 +167,9 @@ function OfflineMemberForm({ onDone }: { onDone: () => void }) {
           )}
         </div>
       )}
+      <label className="field"><span>회비 시작 달 (비우면 처음부터 회원)</span>
+        <input type="month" value={form.start} onChange={(e) => setForm({ ...form, start: e.target.value })} style={{ width: 'auto' }} />
+      </label>
       <button className="btn btn-primary" disabled={busy}>{busy ? '등록 중…' : '등록'}</button>
     </form>
   )

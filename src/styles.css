@@ -594,3 +594,10 @@ html.big-text .ms-cell { min-height: 38px; font-size: 0.85rem; border-radius: 6p
 html.big-text i.ms-cell { width: 18px; min-height: 18px; }
 html.big-text .card { padding: 18px; }
 html.big-text .stat-label { color: var(--text); }
+
+/* 회비 시작 달(가입 전) */
+.ms-before { background: repeating-linear-gradient(135deg, #f1f3f7 0 4px, #e3e7ef 4px 8px); color: #8a91a1; border: 1px solid #dde2ea; }
+.dues-start { margin-top: 12px; padding: 10px 12px; border-radius: 10px; background: #f6f8fb; display: grid; gap: 8px; }
+.dues-start .card-head { margin: 0; }
+.approve-start { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
+.approve-start select { min-height: 38px; padding: 4px 8px; }

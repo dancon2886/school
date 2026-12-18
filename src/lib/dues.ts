@@ -143,3 +143,19 @@ export const EASY_LABEL: Record<ShownStatus, string> = { paid: '냄', partial: '
 export function shownStatus(a: Pick<Assessment, 'status' | 'fiscal_year' | 'period_label'>): ShownStatus {
   return a.status === 'unpaid' && !isDueNow(a) ? 'upcoming' : a.status
 }
+
+/** 회비 시작 달(가입한 달) 이전 달 수: 그 해 1~N월은 "가입 전". 시작 달이 없으면 0 */
+export function monthsBeforeStart(year: number, start: string | null | undefined): number {
+  if (!start) return 0
+  const [sy, sm] = start.split('-').map(Number)
+  if (sy > year) return 12
+  if (sy === year) return sm - 1
+  return 0
+}
+
+/** 'YYYY-MM-01' → '2027년 3월' */
+export function monthText(start: string | null | undefined): string {
+  if (!start) return '처음부터'
+  const [y, m] = start.split('-').map(Number)
+  return `${y}년 ${m}월`
+}

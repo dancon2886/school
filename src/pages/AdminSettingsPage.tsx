@@ -1,3 +1,5 @@
+import { saveDuesStart, thisMonthInput } from '../components/DuesStart'
+import { monthText } from '../lib/dues'
 import { useCallback, useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
@@ -19,6 +21,8 @@ const TABS: { key: Tab; label: string }[] = [
   { key: 'visibility', label: '메뉴 공개 범위' },
   { key: 'org', label: '모임 정보' },
 ]
+
+type StartChoice = 'this' | 'next' | 'all'
 
 export function AdminSettingsPage() {
   const { role } = useAuth()
@@ -52,6 +56,7 @@ function ApprovalTab() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
+  const [startChoice, setStartChoice] = useState<Record<string, StartChoice>>({})
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -72,12 +77,23 @@ function ApprovalTab() {
   }, [load])
 
   async function approve(m: Member) {
-    if (!confirm(`${m.name} 님의 가입을 승인할까요?`)) return
+    const choice = startChoice[m.id] ?? 'this'
+    const month = choice === 'this' ? thisMonthInput() : choice === 'next' ? thisMonthInput(1) : null
+    const startText = month ? `회비는 ${monthText(`${month}-01`)}부터 받습니다.` : '예전부터 회원: 회비를 처음부터 받습니다.'
+    if (!confirm(`${m.name} 님의 가입을 승인할까요?\n${startText}`)) return
     setBusyId(m.id)
     setError(null)
     const { error } = await supabase.rpc('approve_member', { p_member_id: m.id })
+    if (error) {
+      setBusyId(null)
+      return setError(errorMessage(error))
+    }
+    // 회비 시작 달(업데이트 SQL 전이면 조용히 넘어감)
+    if (month) {
+      const r = await saveDuesStart(m.id, month)
+      if (r.error && !r.missing) setError(`승인은 됐지만 회비 시작 달 저장에 실패했습니다: ${r.error}`)
+    }
     setBusyId(null)
-    if (error) return setError(errorMessage(error))
     void load()
   }
 
@@ -112,6 +128,14 @@ function ApprovalTab() {
                   <div className="muted small">
                     신청 {formatDateTime(m.created_at)} · 개인정보 동의 {m.privacy_consent_at ? formatDateTime(m.privacy_consent_at) : '없음'}
                   </div>
+                  <label className="approve-start small">
+                    <span>회비는</span>
+                    <select value={startChoice[m.id] ?? 'this'} onChange={(e) => setStartChoice((c) => ({ ...c, [m.id]: e.target.value as StartChoice }))}>
+                      <option value="this">이번 달부터 (새로 들어온 회원)</option>
+                      <option value="next">다음 달부터</option>
+                      <option value="all">처음부터 (예전부터 회원)</option>
+                    </select>
+                  </label>
                 </div>
                 <div className="btn-row">
                   <AdminButton onClick={() => approve(m)} disabled={busyId === m.id}>승인</AdminButton>

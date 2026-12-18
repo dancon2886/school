@@ -62,6 +62,12 @@ const UPDATES: Update[] = [
     done: '큰 글씨 기본값 설치 완료',
     probe: async () => !(await supabase.from('org_settings').select('big_text_default').limit(1)).error,
   },
+  {
+    file: '20261224000100_dues_start_month.sql',
+    what: '가입한 달부터 회비',
+    done: '가입 달부터 회비 설치 완료',
+    probe: async () => !missingFn((await supabase.rpc('set_member_dues_start', { p_member_id: ZERO, p_month: null })).error),
+  },
 ]
 
 /** 관리자 대시보드: 아직 실행하지 않은 업데이트 SQL 안내 (휴대폰에서도 「복사 → 붙여넣기 → Run」 한 번이면 끝) */

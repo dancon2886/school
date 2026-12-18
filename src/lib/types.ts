@@ -22,6 +22,8 @@ export interface Member {
   rejected_reason: string | null
   withdrawn_at: string | null
   created_at: string
+  /** 회비 시작 달(YYYY-MM-01). 없으면 처음부터 회원 (업데이트 SQL 20261224 전에는 없음) */
+  dues_start_month?: string | null
 }
 
 /** get_member_directory() 결과: 연락처는 본인·관리자·감사에게만 값이 있음 */

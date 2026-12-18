@@ -7,7 +7,7 @@ import { errorMessage, formatDate, formatWon } from '../lib/format'
 import { nameOf, useMemberNames } from '../lib/useMemberNames'
 import { useMenuSettings } from '../lib/menuSettings'
 import {
-  assessmentTitle, byPeriod, currentMonth, currentYear, cycleOf, dueNow, parseWon, periodMonth, remaining, EASY_LABEL, SHOWN_LABEL, shownStatus, todayKst, type ShownStatus,
+  assessmentTitle, byPeriod, currentMonth, currentYear, cycleOf, dueNow, parseWon, periodMonth, remaining, EASY_LABEL, SHOWN_LABEL, monthsBeforeStart, shownStatus, todayKst, type ShownStatus,
   type Assessment, type DuesType,
 } from '../lib/dues'
 import { AdminButton } from '../components/AdminButton'
@@ -15,6 +15,7 @@ import { DuesRules } from '../components/DuesRules'
 import { YearPicker } from '../components/YearPicker'
 import { downloadCsv } from '../lib/csv'
 import { DuesLinkShare } from '../components/DuesLinkShare'
+import { DuesStartBox } from '../components/DuesStart'
 import { useDisplay } from '../lib/display'
 
 const ASSESSMENT_COLS = 'id, member_id, dues_type_id, fiscal_year, period_label, amount, paid_amount, status, due_date, waived_reason, note'
@@ -54,6 +55,8 @@ function DuesStatus() {
   const [onlyUnpaid, setOnlyUnpaid] = useState(false)
   const [q, setQ] = useState('')
   const [openMember, setOpenMember] = useState<string | null>(null)
+  /** 회원별 회비 시작 달(가입한 달). 다른 회원 것은 운영진만 보인다 */
+  const [starts, setStarts] = useState<Map<string, string>>(new Map())
 
   function setYear(y: number) {
     setYearRaw(y)
@@ -72,6 +75,9 @@ function DuesStatus() {
         ? supabase.from('dues_assessments').select(ASSESSMENT_COLS).eq('fiscal_year', year).is('deleted_at', null).limit(20000)
         : Promise.resolve({ data: [], error: null }),
     ])
+    // 업데이트 SQL 전에는 칸이 없어 오류가 나므로 조용히 넘긴다
+    const st = await supabase.from('members').select('id, dues_start_month').not('dues_start_month', 'is', null)
+    setStarts(new Map(st.error ? [] : ((st.data ?? []) as { id: string; dues_start_month: string }[]).map((r) => [r.id, r.dues_start_month])))
     setLoading(false)
     const err = t.error ?? my.error ?? everyone.error
     if (err) return setError(errorMessage(err))
@@ -162,7 +168,7 @@ function DuesStatus() {
               return (
                 <div key={t.id} className="my-monthly">
                   <b>{year}년 {t.name}</b> <span className="muted small">매월 {formatWon(list[0]?.amount ?? 0)}</span>
-                  <MonthStrip list={list} highlight={month} />
+                  <MonthStrip list={list} highlight={month} before={monthsBeforeStart(year, starts.get(member!.id))} />
                 </div>
               )
             })}
@@ -234,7 +240,7 @@ function DuesStatus() {
                       <button type="button" className="row-button" onClick={() => setOpenMember(open ? null : r.id)} aria-expanded={open}>
                         <span><b>{r.name}</b> {r.due > 0 && <span className="muted small">미납 {formatWon(r.due)}</span>}</span>
                         {monthlyTypes.map((t) => (
-                          <MonthStrip key={t.id} list={r.list.filter((a) => a.dues_type_id === t.id)} highlight={month} label={monthlyTypes.length > 1 ? t.name : undefined} />
+                          <MonthStrip key={t.id} list={r.list.filter((a) => a.dues_type_id === t.id)} highlight={month} label={monthlyTypes.length > 1 ? t.name : undefined} before={monthsBeforeStart(year, starts.get(r.id))} />
                         ))}
                         {month === 0 && (
                           <span className="chip-row">
@@ -244,7 +250,7 @@ function DuesStatus() {
                           </span>
                         )}
                       </button>
-                      {open && <MemberDues list={r.list} memberName={r.name} typeName={typeName} onChanged={load} />}
+                      {open && <MemberDues list={r.list} memberName={r.name} typeName={typeName} onChanged={load} start={starts.get(r.id) ?? null} />}
                     </li>
                   )
                 })}
@@ -309,7 +315,7 @@ function MonthPicker({ month, onChange }: { month: number; onChange: (m: number)
 }
 
 /** 월회비 1~12월 납부 상태 띠. 칸마다 월 숫자를 쓰고, 색 뜻은 아래 범례와 각 칸의 설명으로 알려준다 */
-function MonthStrip({ list, highlight, label }: { list: Assessment[]; highlight?: number; label?: string }) {
+function MonthStrip({ list, highlight, label, before = 0 }: { list: Assessment[]; highlight?: number; label?: string; before?: number }) {
   const words = useDisplay().big ? EASY_LABEL : SHOWN_LABEL
   const byMonth = new Map(list.map((a) => [Number(a.period_label), a]))
   return (
@@ -318,8 +324,8 @@ function MonthStrip({ list, highlight, label }: { list: Assessment[]; highlight?
       <span className="month-strip">
         {Array.from({ length: 12 }, (_, i) => i + 1).map((m) => {
           const a = byMonth.get(m)
-          const st = a ? shownStatus(a) : 'none'
-          const text = a ? `${m}월 ${words[st as ShownStatus]}${a.status === 'partial' ? ` (${formatWon(a.paid_amount)})` : ''}` : `${m}월 부과 안 됨`
+          const st = a ? shownStatus(a) : m <= before ? 'before' : 'none'
+          const text = a ? `${m}월 ${words[st as ShownStatus]}${a.status === 'partial' ? ` (${formatWon(a.paid_amount)})` : ''}` : st === 'before' ? `${m}월 가입 전` : `${m}월 부과 안 됨`
           return (
             <span key={m} className={`ms-cell ms-${st} ${highlight === m ? 'ms-current' : ''}`} title={text} aria-label={text}>{m}</span>
           )
@@ -338,6 +344,7 @@ function StripLegend() {
         <span><i className="ms-cell ms-unpaid" /> 안 냄</span>
         <span><i className="ms-cell ms-upcoming" /> 아직(다음 달 이후)</span>
         <span><i className="ms-cell ms-waived" /> 면제</span>
+        <span><i className="ms-cell ms-before" /> 가입 전</span>
       </p>
     )
   }
@@ -348,6 +355,7 @@ function StripLegend() {
       <span><i className="ms-cell ms-unpaid" /> 미납</span>
       <span><i className="ms-cell ms-upcoming" /> 예정</span>
       <span><i className="ms-cell ms-waived" /> 면제</span>
+      <span><i className="ms-cell ms-before" /> 가입 전</span>
       <span><i className="ms-cell ms-none" /> 부과 안 됨</span>
     </p>
   )
@@ -366,11 +374,12 @@ interface PaymentRow {
 }
 
 /** 회원 한 명의 부과 건: 현금 납부 기록, 면제, 배분 취소(관리자) */
-function MemberDues({ list, memberName, typeName, onChanged }: {
+function MemberDues({ list, memberName, typeName, onChanged, start }: {
   list: Assessment[]
   memberName: string
   typeName: (id: string) => string
   onChanged: () => void
+  start: string | null
 }) {
   const { role } = useAuth()
   const isStaff = hasPermission(role, 'staff')
@@ -445,6 +454,7 @@ function MemberDues({ list, memberName, typeName, onChanged }: {
           <Link to="/finance?view=match" className="small">통장 입금은 「수입·지출 → 입금 매칭」에서 연결하세요</Link>
         </div>
       )}
+      <DuesStartBox memberId={list[0].member_id} memberName={memberName} start={start} onChanged={onChanged} />
       <DuesLinkShare memberId={list[0].member_id} memberName={memberName} />
     </div>
   )
