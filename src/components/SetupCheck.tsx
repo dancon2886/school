@@ -68,6 +68,12 @@ const UPDATES: Update[] = [
     done: '가입 달부터 회비 설치 완료',
     probe: async () => !missingFn((await supabase.rpc('set_member_dues_start', { p_member_id: ZERO, p_month: null })).error),
   },
+  {
+    file: '20261225000100_condolence_requests.sql',
+    what: '회원이 올리는 경조사',
+    done: '경조사 회원 등록 설치 완료',
+    probe: async () => !missingFn((await supabase.rpc('reject_condolence', { p_id: ZERO, p_reason: null })).error),
+  },
 ]
 
 /** 관리자 대시보드: 아직 실행하지 않은 업데이트 SQL 안내 (휴대폰에서도 「복사 → 붙여넣기 → Run」 한 번이면 끝) */
