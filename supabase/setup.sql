@@ -3,7 +3,7 @@
 -- 자동 생성 파일입니다(npm run db:bundle). 직접 고치지 말고 supabase/migrations/ 를 고치세요.
 -- 사용법: Supabase 대시보드 > SQL Editor > New query 에 전체를 붙여넣고 Run.
 -- 전체가 하나의 트랜잭션으로 실행되므로, 중간에 오류가 나면 아무것도 적용되지 않습니다.
--- 포함 파일: 20261217000100_types_and_tables.sql, 20261217000200_helpers_and_triggers.sql, 20261217000300_rls_policies.sql, 20261217000400_auth_and_rpc.sql, 20261217000500_storage.sql, 20261217000600_seed.sql, 20261218000100_menu_visibility.sql, 20261219000100_dues_and_bank_import.sql, 20261220000100_monthly_dues_and_reports.sql, 20261221000100_org_settings.sql, 20261222000100_dues_share_links.sql
+-- 포함 파일: 20261217000100_types_and_tables.sql, 20261217000200_helpers_and_triggers.sql, 20261217000300_rls_policies.sql, 20261217000400_auth_and_rpc.sql, 20261217000500_storage.sql, 20261217000600_seed.sql, 20261218000100_menu_visibility.sql, 20261219000100_dues_and_bank_import.sql, 20261220000100_monthly_dues_and_reports.sql, 20261221000100_org_settings.sql, 20261222000100_dues_share_links.sql, 20261223000100_big_text_default.sql
 -- =====================================================================
 
 begin;
@@ -3160,6 +3160,29 @@ grant execute on function public.revoke_dues_link(uuid) to authenticated;
 grant execute on function public.get_dues_by_link(text) to anon, authenticated;
 
 select '납부 현황 링크 기능 설치 완료' as result;
+
+
+-- >>>>>>>>>>>>>>>>>>>> 20261223000100_big_text_default.sql
+-- =====================================================================
+-- 업데이트: 큰 글씨(어르신 모드) 기본값
+-- ---------------------------------------------------------------------
+-- 큰 글씨는 각자 휴대폰에서 고른다(서버에 저장하지 않음).
+-- 이 설정은 "아직 고르지 않은 회원에게 처음부터 큰 글씨로 보여 줄지"만 정한다.
+-- 먼저 20261221000100_org_settings.sql 을 실행해야 한다. 여러 번 실행해도 안전하다.
+-- =====================================================================
+
+do $$
+begin
+  if to_regclass('public.org_settings') is null then
+    raise exception '먼저 20261221000100_org_settings.sql 을 실행하세요';
+  end if;
+end $$;
+
+alter table public.org_settings
+  add column if not exists big_text_default boolean not null default false;
+comment on column public.org_settings.big_text_default is '아직 글씨 크기를 고르지 않은 회원에게 큰 글씨를 기본으로';
+
+select '큰 글씨 기본값 설치 완료' as result;
 
 
 commit;

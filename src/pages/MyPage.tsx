@@ -6,6 +6,7 @@ import { useAuth } from '../lib/auth'
 import { ROLE_DESCRIPTION } from '../lib/roles'
 import { errorMessage, formatDate } from '../lib/format'
 import { RoleBadge } from '../components/RoleBadge'
+import { TextSizeSetting } from '../components/TextSize'
 
 /** 본인 정보: 연락처만 수정 가능(DB 트리거가 다른 컬럼 변경을 막음), 탈퇴 */
 export function MyPage() {
@@ -64,6 +65,8 @@ export function MyPage() {
         </dl>
         <p className="muted small">{['이름', ...org.groupLabels].join('·')} 변경은 운영진에게 요청하세요.</p>
       </section>
+
+      <TextSizeSetting />
 
       <form className="card" onSubmit={onSave}>
         <h3>연락처 수정</h3>

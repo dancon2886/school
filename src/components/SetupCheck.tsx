@@ -56,6 +56,12 @@ const UPDATES: Update[] = [
     // 엉터리 열쇠로 부르면 "링크가 올바르지 않음"만 돌아온다(아무것도 안 바뀜)
     probe: async () => !missingFn((await supabase.rpc('get_dues_by_link', { p_token: 'x' })).error),
   },
+  {
+    file: '20261223000100_big_text_default.sql',
+    what: '큰 글씨(어르신 모드) 기본값',
+    done: '큰 글씨 기본값 설치 완료',
+    probe: async () => !(await supabase.from('org_settings').select('big_text_default').limit(1)).error,
+  },
 ]
 
 /** 관리자 대시보드: 아직 실행하지 않은 업데이트 SQL 안내 (휴대폰에서도 「복사 → 붙여넣기 → Run」 한 번이면 끝) */

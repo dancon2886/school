@@ -7,14 +7,18 @@ import { BOTTOM_TABS, MENU } from '../lib/menu'
 import { RoleBadge } from './RoleBadge'
 import { onNotificationsChanged } from '../lib/notifications'
 import { useMenuSettings } from '../lib/menuSettings'
+import { EASY_MENU_LABEL, useDisplay } from '../lib/display'
+import { TextSizeButton } from './TextSize'
 
 export function Layout() {
   const { member, role, signOut } = useAuth()
   const { isLocked } = useMenuSettings()
   const org = useOrg()
   const location = useLocation()
+  const { big } = useDisplay()
+  const label = (m: { path: string; label: string }) => (big && EASY_MENU_LABEL[m.path]) || m.label
   const current = MENU.find((m) => m.path === location.pathname || (m.path !== '/' && location.pathname.startsWith(m.path + '/')))
-  const title = current?.label ?? (location.pathname === '/me' ? '내 정보' : location.pathname === '/menu' ? '전체 메뉴' : location.pathname === '/notifications' ? '알림' : org.org_name)
+  const title = (current && label(current)) ?? (location.pathname === '/me' ? '내 정보' : location.pathname === '/menu' ? '전체 메뉴' : location.pathname === '/notifications' ? '알림' : org.org_name)
   const unread = useUnreadCount(member?.id, location.pathname)
 
   return (
@@ -29,7 +33,7 @@ export function Layout() {
           {MENU.map((m) => (
             <NavLink key={m.path} to={m.path} end={m.path === '/'} className="side-link">
               <span className="side-icon" aria-hidden>{m.icon}</span>
-              {m.label}
+              {label(m)}
               {m.comingSoon ? <span className="soon-dot">준비 중</span> : isLocked(m.key) && <span className="soon-dot lock-dot">🔒</span>}
             </NavLink>
           ))}
@@ -39,6 +43,7 @@ export function Layout() {
             <span className="side-icon" aria-hidden>🙂</span>
             {member?.name ?? '내 정보'} <RoleBadge role={role} />
           </NavLink>
+          <TextSizeButton className="btn btn-ghost btn-block" withText />
           <button type="button" className="btn btn-ghost btn-block" onClick={signOut}>로그아웃</button>
         </div>
       </aside>
@@ -48,7 +53,8 @@ export function Layout() {
         <header className="topbar">
           <h1 className="topbar-title">{title}</h1>
           <div className="topbar-actions">
-            <RoleBadge role={role} />
+            {!big && <RoleBadge role={role} />}
+            <TextSizeButton />
             <NavLink to="/notifications" className="icon-btn bell-btn" aria-label={unread ? `알림 ${unread}개 안 읽음` : '알림'}>
               🔔{unread > 0 && <span className="bell-count" aria-hidden>{unread > 99 ? '99+' : unread}</span>}
             </NavLink>
@@ -68,7 +74,7 @@ export function Layout() {
           return (
             <NavLink key={path} to={path} end={path === '/'} className="tab">
               <span className="tab-icon" aria-hidden>{m.icon}</span>
-              <span className="tab-label">{m.label}</span>
+              <span className="tab-label">{label(m)}</span>
             </NavLink>
           )
         })}

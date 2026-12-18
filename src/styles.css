@@ -28,7 +28,7 @@
 
 * { box-sizing: border-box; }
 html, body, #root { margin: 0; min-height: 100%; }
-body { font-size: 16px; line-height: 1.5; }
+body { font-size: 1rem; line-height: 1.5; }
 h1, h2, h3 { margin: 0 0 0.5em; line-height: 1.3; }
 h1 { font-size: 1.4rem; }
 h2 { font-size: 1.2rem; }
@@ -542,3 +542,55 @@ fieldset.field legend { padding: 0; margin-bottom: 4px; font-size: 0.9rem; color
 .ok-text { color: #1d6b3a; font-weight: 700; }
 .setup-sql { width: 100%; height: 120px; font: 12px/1.4 monospace; margin-top: 6px; }
 .setup-check details { margin-top: 10px; }
+
+/* ── 큰 글씨(어르신 모드): 각자 휴대폰에서 켬. rem 으로 쓴 글씨가 모두 1.25배 ── */
+.text-size-btn { font-weight: 800; font-size: 0.95rem; border: 0; cursor: pointer; letter-spacing: -0.5px; }
+.text-size-link { margin-top: 10px; width: 100%; text-align: center; }
+.text-prompt-backdrop { position: fixed; inset: 0; z-index: 100; background: rgba(16, 24, 40, 0.45); display: flex; align-items: flex-end; justify-content: center; }
+.text-prompt { width: 100%; max-width: 480px; background: #fff; border-radius: 20px 20px 0 0; padding: 22px 18px calc(22px + env(safe-area-inset-bottom)); display: grid; gap: 12px; }
+.text-prompt h2 { font-size: 22px; margin: 0; }
+.text-prompt p { margin: 0; font-size: 15px; }
+.text-choice { display: flex; align-items: center; gap: 16px; width: 100%; padding: 14px 18px; border: 2px solid var(--line); border-radius: 14px; background: #fff; color: var(--text); font: inherit; cursor: pointer; text-align: left; }
+.text-choice b { font-size: 18px; }
+.text-choice-big { border-color: var(--brand); background: var(--brand-soft); }
+.text-choice-big b { font-size: 24px; }
+.text-sample { font-size: 17px; width: 96px; }
+.text-sample-big { font-size: 30px; font-weight: 800; width: 96px; }
+@media (min-width: 600px) { .text-prompt-backdrop { align-items: center; } .text-prompt { border-radius: 20px; } }
+.choice-grid.two { grid-template-columns: 1fr 1fr; }
+
+/* 처음 화면 큰 버튼 */
+.big-home { display: grid; grid-template-columns: 1fr; gap: 10px; }
+@media (min-width: 600px) { .big-home { grid-template-columns: 1fr 1fr; } }
+.big-tile { position: relative; display: flex; align-items: center; gap: 14px; min-height: 84px; padding: 14px 16px; border-radius: 16px; background: var(--card); border: 2px solid var(--line); color: var(--text); box-shadow: var(--shadow); }
+.big-tile:active { background: var(--brand-soft); }
+.big-tile-icon { font-size: 2rem; line-height: 1; flex-shrink: 0; }
+.big-tile-text { display: grid; min-width: 0; }
+.big-tile-text b { font-size: 1.25rem; }
+.big-tile-text span { color: var(--muted); font-size: 0.95rem; }
+.big-tile.is-due { border-color: #e2665c; background: #fff4f3; }
+.big-tile.is-due .big-tile-text span { color: #b42318; font-weight: 800; }
+.big-tile-more { background: #f0f2f6; box-shadow: none; }
+.big-tile .soon-dot { position: absolute; top: 8px; right: 10px; }
+
+html.big-text { font-size: 125%; }
+html.big-text {
+  --muted: #4d5568;
+  --line: #c9d0dc;
+  --text: #111827;
+  --tabbar-h: 78px;
+}
+html.big-text .icon-btn { width: 46px; height: 46px; font-size: 1.1rem; }
+html.big-text .topbar-title { font-size: 1.2rem; }
+html.big-text .btn { min-height: 52px; padding: 10px 18px; }
+html.big-text .btn-sm { min-height: 44px; padding: 6px 12px; font-size: 0.9rem; }
+html.big-text input, html.big-text select, html.big-text textarea { min-height: 52px; }
+html.big-text .tab { font-size: 0.75rem; }
+html.big-text .tab-icon { font-size: 1.5rem; }
+html.big-text .small, html.big-text .muted.small { font-size: 0.9rem; }
+html.big-text .badge { font-size: 0.85rem; }
+html.big-text .month-strip { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; }
+html.big-text .ms-cell { min-height: 38px; font-size: 0.85rem; border-radius: 6px; }
+html.big-text i.ms-cell { width: 18px; min-height: 18px; }
+html.big-text .card { padding: 18px; }
+html.big-text .stat-label { color: var(--text); }

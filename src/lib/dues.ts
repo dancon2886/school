@@ -138,6 +138,8 @@ export function dueNow(a: Pick<Assessment, 'amount' | 'paid_amount' | 'status' |
 /** 화면 표시용 상태: 아직 때가 안 된 미납 월회비는 '예정' */
 export type ShownStatus = AssessmentStatus | 'upcoming'
 export const SHOWN_LABEL: Record<ShownStatus, string> = { ...STATUS_LABEL, upcoming: '예정' }
+/** 큰 글씨(어르신 모드)에서 쓰는 쉬운 말 */
+export const EASY_LABEL: Record<ShownStatus, string> = { paid: '냄', partial: '일부 냄', unpaid: '안 냄', waived: '면제', upcoming: '아직' }
 export function shownStatus(a: Pick<Assessment, 'status' | 'fiscal_year' | 'period_label'>): ShownStatus {
   return a.status === 'unpaid' && !isDueNow(a) ? 'upcoming' : a.status
 }

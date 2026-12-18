@@ -13,6 +13,8 @@ export interface OrgSettings {
   group1_required: boolean
   /** 회원 구분 2(members.class_name). null 이면 사용 안 함 */
   group2_label: string | null
+  /** 아직 고르지 않은 회원에게 큰 글씨를 기본으로(업데이트 SQL 전에는 없음) */
+  big_text_default?: boolean
 }
 
 export const ORG_TYPE_LABEL: Record<OrgType, string> = {
@@ -67,7 +69,7 @@ export function OrgProvider({ children }: { children: ReactNode }) {
   const refresh = useCallback(async () => {
     const { data, error } = await supabase
       .from('org_settings')
-      .select('org_name, org_type, member_word, group1_label, group1_required, group2_label')
+      .select('*')
       .maybeSingle()
     setLoading(false)
     if (error || !data) {
@@ -75,7 +77,12 @@ export function OrgProvider({ children }: { children: ReactNode }) {
       return
     }
     setInstalled(true)
-    setSettings(data as OrgSettings)
+    const d = data as OrgSettings
+    setSettings({
+      org_name: d.org_name, org_type: d.org_type, member_word: d.member_word,
+      group1_label: d.group1_label, group1_required: d.group1_required, group2_label: d.group2_label,
+      big_text_default: d.big_text_default,
+    })
   }, [])
 
   useEffect(() => {

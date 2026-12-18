@@ -23,6 +23,8 @@ import { AlbumsPage } from './pages/AlbumsPage'
 import { DuesPage } from './pages/DuesPage'
 import { ReportsPage } from './pages/ReportsPage'
 import { OrgProvider } from './lib/org'
+import { DisplayProvider } from './lib/display'
+import { TextSizePrompt } from './components/TextSize'
 import { DuesLinkPage } from './pages/DuesLinkPage'
 import { NotificationsPage } from './pages/NotificationsPage'
 import { FinancePage } from './pages/FinancePage'
@@ -100,7 +102,10 @@ export function App() {
   return (
     <AuthProvider>
       <OrgProvider>
-        <AppRoutes />
+        <DisplayProvider>
+          <AppRoutes />
+          <TextSizePrompt />
+        </DisplayProvider>
       </OrgProvider>
     </AuthProvider>
   )

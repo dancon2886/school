@@ -21,8 +21,9 @@ export function OrgSettingsForm() {
     setF({
       org_name: org.org_name, org_type: org.org_type, member_word: org.member_word,
       group1_label: org.group1_label, group1_required: org.group1_required, group2_label: org.group2_label,
+      big_text_default: org.big_text_default,
     })
-  }, [org.org_name, org.org_type, org.member_word, org.group1_label, org.group1_required, org.group2_label])
+  }, [org.org_name, org.org_type, org.member_word, org.group1_label, org.group1_required, org.group2_label, org.big_text_default])
 
   function pickType(t: OrgType) {
     const p = ORG_PRESETS[t]
@@ -41,6 +42,8 @@ export function OrgSettingsForm() {
       group1_label: g1,
       group1_required: !!g1 && f.group1_required,
       group2_label: f.group2_label?.trim() || null,
+      // 업데이트 SQL(20261223) 전에는 이 칸이 없으므로 보내지 않는다
+      ...(org.big_text_default === undefined ? {} : { big_text_default: !!f.big_text_default }),
     }).eq('id', true)
     setBusy(false)
     if (error) return setMsg({ ok: false, text: errorMessage(error) })
@@ -102,6 +105,16 @@ export function OrgSettingsForm() {
           <span>가입할 때 「{f.group1_label.trim()}」 꼭 입력받기</span>
         </label>
       )}
+
+      <label className="checkbox">
+        <input type="checkbox" checked={!!f.big_text_default} disabled={!isAdmin || org.big_text_default === undefined}
+          onChange={(e) => setF({ ...f, big_text_default: e.target.checked })} />
+        <span>
+          처음 들어오는 회원에게 <b>큰 글씨(어르신 모드)</b>를 기본으로 보여 주기
+          <span className="muted small"> — 어르신이 많은 모임에 좋습니다. 회원마다 「가+」 버튼으로 다시 바꿀 수 있습니다.
+            {org.big_text_default === undefined && ' (업데이트 SQL 20261223 실행 후 사용 가능)'}</span>
+        </span>
+      </label>
 
       <div className="org-preview">
         <b className="small">미리보기 — 가입 화면</b>

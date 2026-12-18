@@ -7,7 +7,7 @@ import { errorMessage, formatDate, formatWon } from '../lib/format'
 import { nameOf, useMemberNames } from '../lib/useMemberNames'
 import { useMenuSettings } from '../lib/menuSettings'
 import {
-  assessmentTitle, byPeriod, currentMonth, currentYear, cycleOf, dueNow, parseWon, periodMonth, remaining, SHOWN_LABEL, shownStatus, todayKst, type ShownStatus,
+  assessmentTitle, byPeriod, currentMonth, currentYear, cycleOf, dueNow, parseWon, periodMonth, remaining, EASY_LABEL, SHOWN_LABEL, shownStatus, todayKst, type ShownStatus,
   type Assessment, type DuesType,
 } from '../lib/dues'
 import { AdminButton } from '../components/AdminButton'
@@ -15,6 +15,7 @@ import { DuesRules } from '../components/DuesRules'
 import { YearPicker } from '../components/YearPicker'
 import { downloadCsv } from '../lib/csv'
 import { DuesLinkShare } from '../components/DuesLinkShare'
+import { useDisplay } from '../lib/display'
 
 const ASSESSMENT_COLS = 'id, member_id, dues_type_id, fiscal_year, period_label, amount, paid_amount, status, due_date, waived_reason, note'
 
@@ -41,6 +42,7 @@ function DuesStatus() {
   const { canView } = useMenuSettings()
   const isStaff = hasPermission(role, 'staff')
   const seeAll = isStaff || canView('dues')
+  const { big } = useDisplay()
   const names = useMemberNames()
   const [year, setYearRaw] = useState(currentYear())
   const [month, setMonth] = useState(currentMonth()) // 0 = 1년 전체
@@ -149,7 +151,7 @@ function DuesStatus() {
       <section className="card">
         <div className="card-head">
           <h3>내 회비</h3>
-          {!loading && <span className={myDue ? 'badge badge-dues-unpaid' : 'badge badge-dues-paid'}>{myDue ? `미납 ${formatWon(myDue)}` : '미납 없음'}</span>}
+          {!loading && <span className={myDue ? 'badge badge-dues-unpaid' : 'badge badge-dues-paid'}>{big ? (myDue ? `안 낸 돈 ${formatWon(myDue)}` : '✅ 다 냈어요') : myDue ? `미납 ${formatWon(myDue)}` : '미납 없음'}</span>}
         </div>
         {loading ? <p className="muted">불러오는 중…</p> : mine.length === 0 ? (
           <p className="muted">{year}년에 부과된 회비가 없습니다.</p>
@@ -164,14 +166,15 @@ function DuesStatus() {
                 </div>
               )
             })}
+            {big && myMonthlyTypes.length > 0 && <StripLegend />}
             {myOthers.length > 0 && <ul className="list">
               {myOthers.map((a) => (
                 <li key={a.id} className="list-item">
                   <div>
                     <b>{assessmentTitle(a, typeName(a.dues_type_id))}</b>
                     <div className="muted small">
-                      {formatWon(a.amount)}{a.paid_amount > 0 && ` 중 ${formatWon(a.paid_amount)} 납부`}
-                      {a.due_date && ` · 기한 ${formatDate(a.due_date)}`}
+                      {formatWon(a.amount)}{a.paid_amount > 0 && ` 중 ${formatWon(a.paid_amount)} ${big ? '냄' : '납부'}`}
+                      {a.due_date && (big ? ` · ${formatDate(a.due_date)}까지` : ` · 기한 ${formatDate(a.due_date)}`)}
                     </div>
                   </div>
                   <StatusBadge status={shownStatus(a)} />
@@ -307,6 +310,7 @@ function MonthPicker({ month, onChange }: { month: number; onChange: (m: number)
 
 /** 월회비 1~12월 납부 상태 띠. 칸마다 월 숫자를 쓰고, 색 뜻은 아래 범례와 각 칸의 설명으로 알려준다 */
 function MonthStrip({ list, highlight, label }: { list: Assessment[]; highlight?: number; label?: string }) {
+  const words = useDisplay().big ? EASY_LABEL : SHOWN_LABEL
   const byMonth = new Map(list.map((a) => [Number(a.period_label), a]))
   return (
     <span className="month-strip-wrap">
@@ -315,7 +319,7 @@ function MonthStrip({ list, highlight, label }: { list: Assessment[]; highlight?
         {Array.from({ length: 12 }, (_, i) => i + 1).map((m) => {
           const a = byMonth.get(m)
           const st = a ? shownStatus(a) : 'none'
-          const text = a ? `${m}월 ${SHOWN_LABEL[st as ShownStatus]}${a.status === 'partial' ? ` (${formatWon(a.paid_amount)})` : ''}` : `${m}월 부과 안 됨`
+          const text = a ? `${m}월 ${words[st as ShownStatus]}${a.status === 'partial' ? ` (${formatWon(a.paid_amount)})` : ''}` : `${m}월 부과 안 됨`
           return (
             <span key={m} className={`ms-cell ms-${st} ${highlight === m ? 'ms-current' : ''}`} title={text} aria-label={text}>{m}</span>
           )
@@ -326,6 +330,17 @@ function MonthStrip({ list, highlight, label }: { list: Assessment[]; highlight?
 }
 
 function StripLegend() {
+  if (useDisplay().big) {
+    return (
+      <p className="strip-legend small">
+        <span><i className="ms-cell ms-paid" /> 냄</span>
+        <span><i className="ms-cell ms-partial" /> 일부 냄</span>
+        <span><i className="ms-cell ms-unpaid" /> 안 냄</span>
+        <span><i className="ms-cell ms-upcoming" /> 아직(다음 달 이후)</span>
+        <span><i className="ms-cell ms-waived" /> 면제</span>
+      </p>
+    )
+  }
   return (
     <p className="strip-legend small">
       <span><i className="ms-cell ms-paid" /> 완납</span>
@@ -339,7 +354,8 @@ function StripLegend() {
 }
 
 function StatusBadge({ status, label }: { status: ShownStatus; label?: string }) {
-  return <span className={`badge badge-dues-${status}`}>{label ?? SHOWN_LABEL[status]}</span>
+  const words = useDisplay().big ? EASY_LABEL : SHOWN_LABEL
+  return <span className={`badge badge-dues-${status}`}>{label ?? words[status]}</span>
 }
 
 interface PaymentRow {

@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react'
+import { TextSizeButton } from '../components/TextSize'
 import { Link, Navigate, useLocation } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useOrg } from '../lib/org'
@@ -68,6 +69,7 @@ export function LoginPage() {
           <Link to="/signup">회원가입</Link>
           <button type="button" className="link-btn" onClick={onResetPassword} disabled={busy}>비밀번호 찾기</button>
         </div>
+        <TextSizeButton className="link-btn text-size-link" withText />
       </form>
     </div>
   )

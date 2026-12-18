@@ -35,4 +35,12 @@ select pg_temp.check((select updated_by from org_settings) = current_member_id()
 select pg_temp.expect_error($$update org_settings set org_type = 'mafia'$$, 'invalid type');
 select pg_temp.expect_error($$update org_settings set org_name = ''$$, 'empty name');
 update org_settings set org_name = '동창회', org_type = 'alumni', member_word = '동문', group1_label = '기수', group1_required = true, group2_label = '반';
+select pg_temp.check((select not big_text_default from org_settings), 'big text default off');
+update org_settings set big_text_default = true;
+select pg_temp.check((select big_text_default from org_settings), 'admin turns big text default on');
+select pg_temp.login('frank@x.com');
+update org_settings set big_text_default = false;
+select pg_temp.check((select big_text_default from org_settings), 'member cannot change big text default');
+select pg_temp.login('bob@x.com');
+update org_settings set big_text_default = false;
 select '모임 정보 시나리오 통과';

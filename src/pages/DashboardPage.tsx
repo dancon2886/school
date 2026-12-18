@@ -13,6 +13,7 @@ import { useOrg } from '../lib/org'
 import { useMenuSettings } from '../lib/menuSettings'
 import { currentMonth, currentYear, dueNow, type Assessment, type DuesType } from '../lib/dues'
 import { notifyNotificationsChanged } from '../lib/notifications'
+import { useDisplay } from '../lib/display'
 
 export function DashboardPage() {
   const { member, role } = useAuth()
@@ -26,6 +27,7 @@ export function DashboardPage() {
   const [events, setEvents] = useState<{ id: string; title: string; starts_at: string; location: string | null }[]>([])
   const isAdmin = hasPermission(role, 'admin')
   const [duesTodo, setDuesTodo] = useState<string[]>([])
+  const { big } = useDisplay()
 
   useEffect(() => {
     if (!member) return
@@ -92,7 +94,7 @@ export function DashboardPage() {
         </div>
         <div className="hello-role">
           <RoleBadge role={role} />
-          {role && <p className="muted small">{ROLE_DESCRIPTION[role]}</p>}
+          {role && !big && <p className="muted small">{ROLE_DESCRIPTION[role]}</p>}
         </div>
       </section>
 
@@ -105,11 +107,47 @@ export function DashboardPage() {
         </Link>
       )}
 
-      <div className="stat-grid">
-        <Link to="/dues" className="card stat">
+      {big && (
+        <nav className="big-home" aria-label="자주 쓰는 메뉴">
+          <Link to="/dues" className={`big-tile ${unpaid ? 'is-due' : ''}`}>
+            <span className="big-tile-icon" aria-hidden>💳</span>
+            <span className="big-tile-text">
+              <b>내 회비</b>
+              <span>{unpaid === null ? '' : unpaid > 0 ? `안 낸 돈 ${formatWon(unpaid)}` : '✅ 다 냈어요'}</span>
+            </span>
+            {isLocked('dues') && <span className="soon-dot lock-dot">🔒</span>}
+          </Link>
+          <Link to="/notices" className="big-tile">
+            <span className="big-tile-icon" aria-hidden>📢</span>
+            <span className="big-tile-text"><b>공지</b>{notices[0] && <span className="ellipsis">{notices[0].title}</span>}</span>
+            {isLocked('notices') && <span className="soon-dot lock-dot">🔒</span>}
+          </Link>
+          <Link to="/events" className="big-tile">
+            <span className="big-tile-icon" aria-hidden>📅</span>
+            <span className="big-tile-text"><b>모임·행사</b>{events[0] && <span className="ellipsis">{formatEventTime(events[0].starts_at)} {events[0].title}</span>}</span>
+            {isLocked('events') && <span className="soon-dot lock-dot">🔒</span>}
+          </Link>
+          <Link to="/condolences" className="big-tile">
+            <span className="big-tile-icon" aria-hidden>🎗️</span>
+            <span className="big-tile-text"><b>경조사</b></span>
+            {isLocked('condolences') && <span className="soon-dot lock-dot">🔒</span>}
+          </Link>
+          <Link to="/suggestions" className="big-tile">
+            <span className="big-tile-icon" aria-hidden>💬</span>
+            <span className="big-tile-text"><b>건의·문의</b><span>총무·운영진에게 글 남기기</span></span>
+          </Link>
+          <Link to="/menu" className="big-tile big-tile-more">
+            <span className="big-tile-icon" aria-hidden>☰</span>
+            <span className="big-tile-text"><b>다른 메뉴</b></span>
+          </Link>
+        </nav>
+      )}
+
+      {(!big || isAdmin) && <div className="stat-grid">
+        {!big && <Link to="/dues" className="card stat">
           <span className="stat-label">내 미납 회비</span>
           <span className="stat-value">{unpaid === null ? '…' : formatWon(unpaid)}</span>
-        </Link>
+        </Link>}
         {isAdmin && (
           <Link to="/admin?tab=dues" className="card stat">
             <span className="stat-label">회비 규칙</span>
@@ -128,9 +166,9 @@ export function DashboardPage() {
             <span className="stat-value">{pendingCount === null ? '…' : `${pendingCount}명`}</span>
           </Link>
         )}
-      </div>
+      </div>}
 
-      <div className="two-col">
+      {!big && <div className="two-col">
         <section className="card">
           <div className="card-head"><h3>공지</h3><Link to="/notices" className="small">전체 보기</Link></div>
           {notices.length === 0 ? <p className="muted">등록된 공지가 없습니다.</p> : (
@@ -157,7 +195,7 @@ export function DashboardPage() {
             </ul>
           )}
         </section>
-      </div>
+      </div>}
 
       <section className="card">
         <div className="card-head"><h3>알림</h3><Link to="/notifications" className="small">전체 보기</Link></div>
@@ -188,7 +226,7 @@ export function DashboardPage() {
         )}
       </section>
 
-      <section className="card">
+      {!big && <section className="card">
         <h3>바로가기</h3>
         <div className="menu-grid">
           {MENU.filter((m) => m.path !== '/').map((m) => (
@@ -199,7 +237,7 @@ export function DashboardPage() {
             </Link>
           ))}
         </div>
-      </section>
+      </section>}
     </div>
   )
 }
