@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { Navigate } from 'react-router-dom'
 import { useAuth } from '../lib/auth'
 import { formatDateTime } from '../lib/format'
+import { SocialSignupForm } from '../components/SocialSignupForm'
 
 /** 승인 대기 / 반려 / 탈퇴 상태 안내. 이 상태에서는 RLS 때문에 다른 데이터가 전혀 조회되지 않는다. */
 export function PendingPage() {
@@ -11,6 +12,8 @@ export function PendingPage() {
   const [checking, setChecking] = useState(false)
 
   if (role) return <Navigate to="/" replace />
+  // 카카오로 처음 로그인: 아직 회원 행이 없으면 가입 마무리(동의·이름) 화면
+  if (!member) return <SocialSignupForm />
 
   async function onRefresh() {
     setChecking(true)

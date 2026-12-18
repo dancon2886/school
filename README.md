@@ -149,6 +149,7 @@ Supabase 키 확인 → DB 설치(SQL 붙여넣기) → 로그인 설정 → Ver
 | `supabase/migrations/20261223000100_big_text_default.sql` | 큰 글씨(어르신 모드) 기본값 | `큰 글씨 기본값 설치 완료` |
 | `supabase/migrations/20261224000100_dues_start_month.sql` | 가입한 달부터 회비(회비 시작 달) | `가입 달부터 회비 설치 완료` |
 | `supabase/migrations/20261225000100_condolence_requests.sql` | 회원이 올리는 경조사 소식 | `경조사 회원 등록 설치 완료` |
+| `supabase/migrations/20261226000100_kakao_login.sql` | 카카오 로그인으로 가입 | `카카오 로그인 설치 완료` |
 
 > 관리자로 로그인하면 **대시보드 맨 위에 아직 실행하지 않은 파일만** 노란 상자로 안내됩니다.
 
@@ -157,6 +158,30 @@ Supabase 키 확인 → DB 설치(SQL 붙여넣기) → 로그인 설정 → Ver
 > 업데이트 SQL을 실행하기 전에는 앱의 **관리자 설정 → 메뉴 공개 범위** 탭에 "업데이트 SQL을 실행해야 합니다" 안내가 보입니다.
 
 ---
+
+## 카카오 로그인 켜기
+
+카카오 로그인 자체는 **무료**입니다. 아래를 한 번 설정하면 로그인·가입 화면에 노란 **「카카오로 로그인」** 버튼이 나타납니다. (설정 전에는 버튼이 숨겨져 있습니다) PC에서 하는 것이 편합니다.
+
+**가. 카카오 개발자 사이트** — https://developers.kakao.com 에 카카오 계정으로 로그인
+1. **앱 → 앱 만들기**: 앱 이름(예: 모임 이름), 회사명(개인이면 본인 이름), 카테고리를 넣고 저장
+2. **앱 설정 → 앱 → 일반 → 비즈니스 정보**: **개인 개발자 비즈 앱 전환**(본인인증). 카카오 계정 **이메일**을 받으려면 꼭 필요합니다.
+3. **앱 설정 → 앱 → 플랫폼 키 → REST API 키** 를 눌러서
+   - **카카오 로그인 Redirect URI** 에 `https://uxnsufeopzlowprvzbtq.supabase.co/auth/v1/callback` 입력 후 저장
+   - **카카오 로그인 Client Secret** 코드를 만들고 **활성화**
+4. **제품 설정 → 카카오 로그인 → 일반**: 사용 설정 **ON**
+5. **제품 설정 → 카카오 로그인 → 동의항목**: **닉네임**, **프로필 사진**, **카카오계정(이메일)** 을 켭니다. (이메일은 2번을 해야 켤 수 있음)
+6. 웹 도메인을 묻는 칸이 있으면 `https://school-bsl3.vercel.app`
+
+**나. Supabase** — 대시보드의 이 프로젝트
+1. **Authentication → Sign In / Providers → Kakao**: 켜고
+   - **Client ID** = 위 3번의 **REST API 키**
+   - **Client Secret** = 위 3번의 **Client Secret 코드** (⚠️ 비밀번호와 같습니다. 채팅·메신저에 붙여넣지 마세요)
+   - 이메일 없는 카카오 계정도 받으려면 **Allow users without an email** 켜기
+2. **Authentication → URL Configuration**: Site URL `https://school-bsl3.vercel.app`, Redirect URLs 에 `https://school-bsl3.vercel.app/**` 추가
+3. 업데이트 SQL `20261226000100_kakao_login.sql` 실행(대시보드 노란 상자의 「한 번에 복사」에 포함)
+
+**가입 흐름**: 카카오로 처음 로그인 → 「가입 마무리」 화면에서 이름(실명)·기수·개인정보 동의 → **승인 대기** → 관리자 승인. 이메일로 이미 가입한 회원이 같은 이메일의 카카오 계정으로 로그인하면 같은 계정으로 이어집니다.
 
 ## 모임 정보 바꾸기 (동창회 외 모임에도 쓰기)
 
@@ -404,6 +429,7 @@ PGHOST=localhost PGPORT=5432 PGUSER=postgres bash supabase/tests/run-local.sh
 | `set_member_dues_start(회원, 달)` | 관리자 | 회비 시작 달 저장, 그 전의 안 낸 부과 건 지움(낸 건은 유지). 부과 함수가 시작 달 이전을 건너뜀 |
 | `submit_condolence(...)` | 승인된 회원 | 경조사 소식 올리기(확인 대기), 관리자에게 알림 |
 | `publish_condolence(소식, 알림)` / `reject_condolence(소식, 사유)` | 관리자 | 공개(+회원 모두에게 알림, 12시간 중복 방지) / 반려(올린 회원에게 사유) |
+| `complete_social_signup(이름, 동의, …)` | 카카오로 로그인한 본인 | 동의를 받고 승인 대기 회원 만들기(동의 없으면 거부, 한 번만) |
 | `get_dues_by_link(열쇠)` | 누구나(로그인 없이) | 링크 열쇠가 맞으면 그 회원의 회비만(이름 가림) 돌려줌. 틀리거나 끊긴·만료된 링크는 같은 오류 |
 | `import_bank_transactions(파일명, 은행, 해시, 행들)` | 관리자 | 통장 거래 일괄 저장(중복·잠긴 기간 자동 제외) |
 | `allocate_payment(거래, 회원, 배분)` | 관리자 | 입금을 회비에 배분 + 입금자명 별칭 저장 |

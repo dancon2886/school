@@ -11,6 +11,10 @@ const url = import.meta.env.VITE_SUPABASE_URL?.trim() || DEFAULT_URL
 const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY?.trim() || DEFAULT_PUBLISHABLE_KEY
 
 /** 환경변수가 비어 있으면 앱 대신 설정 안내 화면을 보여준다. */
+/** 로그인 방법 설정 확인 등 Supabase 주소를 직접 써야 할 때 */
+export const SUPABASE_URL = url
+export const SUPABASE_KEY = anonKey
+
 export const isSupabaseConfigured = Boolean(url && anonKey)
 
 export const supabase: SupabaseClient = isSupabaseConfigured

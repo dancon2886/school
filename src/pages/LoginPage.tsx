@@ -5,6 +5,7 @@ import { supabase } from '../lib/supabase'
 import { useOrg } from '../lib/org'
 import { useAuth } from '../lib/auth'
 import { errorMessage } from '../lib/format'
+import { KakaoButton, oauthErrorFromUrl } from '../components/KakaoLogin'
 
 export function LoginPage() {
   const org = useOrg()
@@ -14,7 +15,7 @@ export function LoginPage() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(oauthErrorFromUrl)
   const [info, setInfo] = useState<string | null>(notice ?? null)
 
   if (!loading && session) return <Navigate to="/" replace />
@@ -54,6 +55,8 @@ export function LoginPage() {
 
         {info && <div className="alert alert-info">{info}</div>}
         {error && <div className="alert alert-error">{error}</div>}
+
+        <KakaoButton label="카카오로 로그인" onError={setError} />
 
         <label className="field">
           <span>이메일</span>

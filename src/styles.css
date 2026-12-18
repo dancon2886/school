@@ -601,3 +601,9 @@ html.big-text .stat-label { color: var(--text); }
 .dues-start .card-head { margin: 0; }
 .approve-start { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
 .approve-start select { min-height: 38px; padding: 4px 8px; }
+
+/* 카카오 로그인(카카오 디자인 가이드 색) */
+.btn-kakao { background: #fee500; color: rgba(0, 0, 0, 0.85); border-color: #fee500; gap: 8px; }
+.btn-kakao:hover:not(:disabled) { background: #f5dc00; }
+.auth-divider { display: flex; align-items: center; gap: 10px; margin: 14px 0 10px; color: var(--muted); font-size: 0.85rem; }
+.auth-divider::before, .auth-divider::after { content: ''; flex: 1; height: 1px; background: var(--line); }

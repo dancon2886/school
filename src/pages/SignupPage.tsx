@@ -5,6 +5,7 @@ import { useOrg } from '../lib/org'
 import { useAuth } from '../lib/auth'
 import { errorMessage } from '../lib/format'
 import { privacyConsentItems, PRIVACY_CONSENT_VERSION } from '../lib/privacy'
+import { KakaoButton } from '../components/KakaoLogin'
 
 export function SignupPage() {
   const { session, loading } = useAuth()
@@ -76,6 +77,8 @@ export function SignupPage() {
           <p className="muted">가입 후 관리자 승인을 거쳐 이용할 수 있습니다.</p>
         </div>
         {error && <div className="alert alert-error">{error}</div>}
+
+        <KakaoButton label="카카오로 간편 가입" onError={setError} />
 
         <label className="field">
           <span>이메일 *</span>

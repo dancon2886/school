@@ -4,9 +4,13 @@ import type { OrgSettings } from './org'
 export const PRIVACY_CONSENT_VERSION = 'v2-2026-12'
 
 /** 동의서 내용. 모임 이름·회원 호칭·회원 구분 항목은 [관리자 설정 > 모임 정보]를 따른다 */
-export function privacyConsentItems(org: Pick<OrgSettings, 'org_name' | 'member_word' | 'group1_label' | 'group1_required' | 'group2_label'>): { title: string; body: string }[] {
-  const required = ['이름', '이메일', ...(org.group1_label && org.group1_required ? [org.group1_label] : [])]
+export function privacyConsentItems(
+  org: Pick<OrgSettings, 'org_name' | 'member_word' | 'group1_label' | 'group1_required' | 'group2_label'>,
+  opts: { kakao?: boolean } = {},
+): { title: string; body: string }[] {
+  const required = ['이름', ...(opts.kakao ? ['카카오 계정 회원번호'] : ['이메일']), ...(org.group1_label && org.group1_required ? [org.group1_label] : [])]
   const optional = [
+    ...(opts.kakao ? ['카카오 계정 이메일·닉네임·프로필 사진'] : []),
     ...(org.group1_label && !org.group1_required ? [org.group1_label] : []),
     ...(org.group2_label ? [org.group2_label] : []),
     '휴대전화 번호', '주소', '직장·직함', '환급용 계좌',
