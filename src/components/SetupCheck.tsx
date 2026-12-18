@@ -58,9 +58,13 @@ const UPDATES: Update[] = [
   },
 ]
 
-/** 관리자 대시보드: 아직 실행하지 않은 업데이트 SQL 안내 */
+/** 관리자 대시보드: 아직 실행하지 않은 업데이트 SQL 안내 (휴대폰에서도 「복사 → 붙여넣기 → Run」 한 번이면 끝) */
 export function SetupCheck() {
   const [missing, setMissing] = useState<Update[]>([])
+  const [sql, setSql] = useState<string | null>(null)
+  const [loadError, setLoadError] = useState(false)
+  const [copied, setCopied] = useState<'ok' | 'fail' | null>(null)
+
   useEffect(() => {
     let alive = true
     void Promise.all(UPDATES.map(async (u) => ((await u.probe().catch(() => true)) ? null : u)))
@@ -68,20 +72,64 @@ export function SetupCheck() {
     return () => { alive = false }
   }, [])
 
+  // 복사 버튼을 누르는 순간 바로 복사되도록 미리 받아 둔다(휴대폰은 누른 직후에만 복사를 허락함)
+  useEffect(() => {
+    if (missing.length === 0) return
+    let alive = true
+    void Promise.all(missing.map(async (u) => {
+      const res = await fetch(RAW + u.file, { cache: 'no-store' })
+      if (!res.ok) throw new Error(u.file)
+      return `-- ===== ${u.file} (${u.what}) =====\n${await res.text()}\n`
+    }))
+      .then((parts) => { if (alive) setSql(parts.join('\n')) })
+      .catch(() => { if (alive) setLoadError(true) })
+    return () => { alive = false }
+  }, [missing])
+
+  async function copyAll() {
+    if (!sql) return
+    try {
+      await navigator.clipboard.writeText(sql)
+      setCopied('ok')
+    } catch {
+      setCopied('fail')
+    }
+  }
+
   if (missing.length === 0) return null
+  const last = missing[missing.length - 1]
   return (
     <section className="card setup-check">
       <h3>🛠️ 데이터베이스 업데이트 필요 · {missing.length}개</h3>
-      <p className="small">새 기능을 쓰려면 Supabase 에서 아래 파일을 <b>위에서부터 차례대로</b> 한 번씩 실행하세요. 다 하면 이 안내는 사라집니다.</p>
-      <ol className="small">
-        <li><a href={SQL_EDITOR} target="_blank" rel="noreferrer">Supabase SQL Editor 열기</a></li>
-        {missing.map((u) => (
-          <li key={u.file}>
-            <a href={RAW + u.file} target="_blank" rel="noreferrer">{u.what} 파일 열기</a> → 나온 글을 <b>전부 복사</b> → SQL Editor 에 붙여넣기 → <b>Run</b>
-            <br /><span className="muted">성공하면 맨 아래에 「{u.done}」이 보입니다.</span>
-          </li>
-        ))}
+      <p className="small">새 기능({missing.map((u) => u.what).join(', ')})을 쓰려면 Supabase 에서 한 번 실행해야 합니다. <b>휴대폰으로도 됩니다.</b></p>
+      <ol className="small setup-steps">
+        <li>
+          <button type="button" className="btn btn-primary btn-sm" onClick={copyAll} disabled={!sql}>
+            {sql ? `📋 업데이트 ${missing.length}개 한 번에 복사` : loadError ? '불러오기 실패' : '준비 중…'}
+          </button>
+          {copied === 'ok' && <span className="ok-text"> ✓ 복사됨</span>}
+        </li>
+        <li><a href={SQL_EDITOR} target="_blank" rel="noreferrer">Supabase SQL Editor 열기</a> → 빈 칸을 길게 눌러 <b>붙여넣기</b> → <b>Run</b></li>
+        <li>맨 아래에 「{last.done}」 글자가 보이면 성공입니다. 이 화면을 새로고침하면 이 안내가 사라집니다.</li>
       </ol>
+      {copied === 'fail' && sql && (
+        <>
+          <p className="small">자동 복사가 안 됐습니다. 아래 칸을 길게 눌러 <b>전체 선택 → 복사</b> 하세요.</p>
+          <textarea className="setup-sql" readOnly value={sql} onFocus={(e) => e.currentTarget.select()} />
+        </>
+      )}
+      <details className="small">
+        <summary>파일을 하나씩 실행하려면</summary>
+        <ol>
+          {missing.map((u) => (
+            <li key={u.file}>
+              <a href={RAW + u.file} target="_blank" rel="noreferrer">{u.what} 파일 열기</a> → 전부 복사 → SQL Editor 에 붙여넣기 → Run
+              <br /><span className="muted">성공하면 「{u.done}」</span>
+            </li>
+          ))}
+        </ol>
+      </details>
+      <p className="muted small">Supabase 화면이 휴대폰에서 좁으면 브라우저 메뉴(⋮)의 「데스크톱 사이트」를 켜세요.</p>
     </section>
   )
 }

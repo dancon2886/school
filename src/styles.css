@@ -538,3 +538,7 @@ fieldset.field legend { padding: 0; margin-bottom: 4px; font-size: 0.9rem; color
 .link-foot { color: var(--muted, #6b7385); font-size: 15px; padding: 4px; }
 .link-foot p { margin: 0 0 6px; }
 @media print { .link-page { font-size: 14px; } }
+.setup-steps .btn { margin: 2px 0; }
+.ok-text { color: #1d6b3a; font-weight: 700; }
+.setup-sql { width: 100%; height: 120px; font: 12px/1.4 monospace; margin-top: 6px; }
+.setup-check details { margin-top: 10px; }
