@@ -1,4 +1,4 @@
-import { Navigate, Outlet, Route, Routes } from 'react-router-dom'
+import { Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom'
 import { AuthProvider, useAuth } from './lib/auth'
 import { isSupabaseConfigured } from './lib/supabase'
 import { MENU } from './lib/menu'
@@ -42,11 +42,18 @@ function FullScreenLoading() {
   )
 }
 
+const AFTER_LOGIN_KEY = 'afterLogin'
+
 /** 로그인 + 승인된 회원만 통과 */
 function RequireApproved() {
   const { loading, session, role, passwordRecovery } = useAuth()
+  const location = useLocation()
   if (loading) return <FullScreenLoading />
-  if (!session) return <Navigate to="/login" replace />
+  if (!session) {
+    // 카톡 링크(/notices?id=… 등)로 왔으면 로그인 뒤 그 화면으로 돌아간다
+    if (location.pathname !== '/') sessionStorage.setItem(AFTER_LOGIN_KEY, location.pathname + location.search)
+    return <Navigate to="/login" replace />
+  }
   if (passwordRecovery) return <Navigate to="/reset-password" replace />
   if (!role) return <Navigate to="/pending" replace />
   return <Outlet />

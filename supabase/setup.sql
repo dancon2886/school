@@ -3,7 +3,7 @@
 -- 자동 생성 파일입니다(npm run db:bundle). 직접 고치지 말고 supabase/migrations/ 를 고치세요.
 -- 사용법: Supabase 대시보드 > SQL Editor > New query 에 전체를 붙여넣고 Run.
 -- 전체가 하나의 트랜잭션으로 실행되므로, 중간에 오류가 나면 아무것도 적용되지 않습니다.
--- 포함 파일: 20261217000100_types_and_tables.sql, 20261217000200_helpers_and_triggers.sql, 20261217000300_rls_policies.sql, 20261217000400_auth_and_rpc.sql, 20261217000500_storage.sql, 20261217000600_seed.sql, 20261218000100_menu_visibility.sql, 20261219000100_dues_and_bank_import.sql, 20261220000100_monthly_dues_and_reports.sql, 20261221000100_org_settings.sql, 20261222000100_dues_share_links.sql, 20261223000100_big_text_default.sql, 20261224000100_dues_start_month.sql, 20261225000100_condolence_requests.sql, 20261226000100_kakao_login.sql, 20261227000100_transaction_receipts.sql, 20261228000100_id_login.sql, 20261229000100_birthday.sql, 20261230000100_year_settlement.sql, 20261231000100_unpaid_board.sql, 20270101000100_receipts_public.sql, 20270102000100_birthday_month.sql, 20270103000100_role_handover.sql, 20270104000100_bylaws.sql, 20270105000100_member_invites.sql, 20270106000100_event_fee_settlement.sql, 20270107000100_meetings.sql
+-- 포함 파일: 20261217000100_types_and_tables.sql, 20261217000200_helpers_and_triggers.sql, 20261217000300_rls_policies.sql, 20261217000400_auth_and_rpc.sql, 20261217000500_storage.sql, 20261217000600_seed.sql, 20261218000100_menu_visibility.sql, 20261219000100_dues_and_bank_import.sql, 20261220000100_monthly_dues_and_reports.sql, 20261221000100_org_settings.sql, 20261222000100_dues_share_links.sql, 20261223000100_big_text_default.sql, 20261224000100_dues_start_month.sql, 20261225000100_condolence_requests.sql, 20261226000100_kakao_login.sql, 20261227000100_transaction_receipts.sql, 20261228000100_id_login.sql, 20261229000100_birthday.sql, 20261230000100_year_settlement.sql, 20261231000100_unpaid_board.sql, 20270101000100_receipts_public.sql, 20270102000100_birthday_month.sql, 20270103000100_role_handover.sql, 20270104000100_bylaws.sql, 20270105000100_member_invites.sql, 20270106000100_event_fee_settlement.sql, 20270107000100_meetings.sql, 20270108000100_dues_account.sql
 -- =====================================================================
 
 begin;
@@ -5518,6 +5518,58 @@ grant execute on function public.delete_meeting(uuid) to authenticated;
 grant execute on function public.save_bylaws(text, text, date, text, uuid) to authenticated;
 
 select '총회·회의록 설치 완료' as result;
+
+
+-- >>>>>>>>>>>>>>>>>>>> 20270108000100_dues_account.sql
+-- =====================================================================
+-- 회비 받는 계좌 (회비 안내 문구에 들어감)
+--
+-- 모임 이름 설정(org_settings)은 로그인 화면에서도 보이도록 누구나 읽을 수 있으므로,
+-- 모임 통장 계좌는 따로 두고 「승인된 회원」만 읽게 한다. 바꾸기는 관리자만.
+-- 여러 번 실행해도 안전하다.
+-- =====================================================================
+
+do $$
+begin
+  if to_regprocedure('public.is_approved()') is null then
+    raise exception '먼저 setup.sql(기본 설치)을 실행하세요';
+  end if;
+end $$;
+
+create table if not exists public.org_private_settings (
+  id            boolean primary key default true check (id),
+  dues_account  text check (dues_account is null or char_length(dues_account) <= 100),
+  updated_by    uuid references public.members(id) on delete set null,
+  updated_at    timestamptz not null default now()
+);
+comment on table public.org_private_settings is '승인 회원만 보는 모임 설정(회비 계좌 등)';
+insert into public.org_private_settings (id) values (true) on conflict (id) do nothing;
+
+alter table public.org_private_settings enable row level security;
+drop policy if exists org_private_settings_select on public.org_private_settings;
+create policy org_private_settings_select on public.org_private_settings
+  for select to authenticated using ((select public.is_approved()));
+drop policy if exists org_private_settings_update on public.org_private_settings;
+create policy org_private_settings_update on public.org_private_settings
+  for update to authenticated using ((select public.is_admin())) with check ((select public.is_admin()));
+
+create or replace function public.org_private_settings_stamp()
+returns trigger
+language plpgsql security definer set search_path = ''
+as $$
+begin
+  new.updated_at := now();
+  new.updated_by := public.current_member_id();
+  return new;
+end $$;
+drop trigger if exists org_private_settings_stamp on public.org_private_settings;
+create trigger org_private_settings_stamp before update on public.org_private_settings
+  for each row execute function public.org_private_settings_stamp();
+drop trigger if exists zz_audit on public.org_private_settings;
+create trigger zz_audit after insert or update or delete on public.org_private_settings
+  for each row execute function public.audit_row_change();
+
+select '회비 계좌 설치 완료' as result;
 
 
 commit;

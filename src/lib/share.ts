@@ -1,0 +1,30 @@
+/** 카톡 등으로 글 보내기: 휴대폰은 공유 창(카톡 고르기), 안 되면 복사 */
+export async function shareOrCopy(text: string, title?: string): Promise<'shared' | 'copied' | 'failed'> {
+  if (navigator.share) {
+    try {
+      await navigator.share(title ? { title, text } : { text })
+      return 'shared'
+    } catch (e) {
+      // 사용자가 공유 창을 닫은 경우: 아무것도 안 함
+      if (e instanceof DOMException && e.name === 'AbortError') return 'failed'
+    }
+  }
+  return (await copyText(text)) ? 'copied' : 'failed'
+}
+
+export async function copyText(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text)
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** 긴 글은 앞부분만 (카톡 미리보기용) */
+export function clip(text: string, max = 500): string {
+  const t = text.trim()
+  return t.length <= max ? t : `${t.slice(0, max).trimEnd()}…`
+}
+
+export const appUrl = (path: string) => `${window.location.origin}${path}`

@@ -5,6 +5,10 @@ import { hasPermission } from '../lib/roles'
 import { errorMessage } from '../lib/format'
 import { formatEventTime, fromLocalInput } from '../lib/datetime'
 import { AdminButton } from '../components/AdminButton'
+import { useOrg } from '../lib/org'
+import { KakaoTextButton } from '../components/KakaoText'
+import { pollText } from '../lib/kakaoTemplates'
+import { useScrollToId } from '../lib/useScrollToId'
 
 interface Poll {
   id: string
@@ -33,6 +37,7 @@ export function PollsPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
+  useScrollToId('poll-', !loading)
 
   const load = useCallback(async () => {
     if (!member) return
@@ -95,6 +100,7 @@ export function PollsPage() {
 }
 
 function PollCard({ poll: p, options, mine, onChanged }: { poll: Poll; options: PollOption[]; mine: string[]; onChanged: () => void }) {
+  const org = useOrg()
   const { member, role } = useAuth()
   const isAdmin = hasPermission(role, 'admin')
   const state = pollState(p)
@@ -158,7 +164,7 @@ function PollCard({ poll: p, options, mine, onChanged }: { poll: Poll; options: 
   const max = results?.reduce((m, r) => Math.max(m, Number(r.votes)), 0) ?? 0
 
   return (
-    <section className={`card ${state === 'closed' ? 'is-past' : ''}`}>
+    <section id={`poll-${p.id}`} className={`card ${state === 'closed' ? 'is-past' : ''}`}>
       <div className="event-head">
         <h3>{p.title}</h3>
         <span className={`badge badge-poll-${state}`}>{state === 'open' ? '진행 중' : state === 'closed' ? '마감' : '예정'}</span>
@@ -214,6 +220,7 @@ function PollCard({ poll: p, options, mine, onChanged }: { poll: Poll; options: 
         {state === 'open' && voted && !changing && (
           <button type="button" className="btn btn-ghost btn-sm" onClick={() => setChanging(true)}>선택 바꾸기</button>
         )}
+        {state !== 'closed' && <KakaoTextButton build={() => pollText(org.org_name, p)} title={p.title} label="💬 투표 부탁 문구" />}
         {isAdmin && state !== 'closed' && <AdminButton variant="secondary" className="btn-sm" onClick={closeNow}>지금 마감</AdminButton>}
         {isAdmin && <AdminButton variant="danger" className="btn-sm" onClick={remove}>삭제</AdminButton>}
       </div>

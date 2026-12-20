@@ -19,7 +19,12 @@ export function LoginPage() {
   const [error, setError] = useState<string | null>(oauthErrorFromUrl)
   const [info, setInfo] = useState<string | null>(notice ?? null)
 
-  if (!loading && session) return <Navigate to="/" replace />
+  if (!loading && session) {
+    // 카톡 링크로 들어왔다가 로그인한 경우: 원래 보려던 화면으로 (앱 안 주소만)
+    const next = sessionStorage.getItem('afterLogin')
+    sessionStorage.removeItem('afterLogin')
+    return <Navigate to={next && next.startsWith('/') && !next.startsWith('//') ? next : '/'} replace />
+  }
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault()

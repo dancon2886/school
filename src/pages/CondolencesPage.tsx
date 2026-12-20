@@ -6,6 +6,9 @@ import { hasPermission } from '../lib/roles'
 import { errorMessage, formatDate, formatWon } from '../lib/format'
 import { nameOf, useMemberNames } from '../lib/useMemberNames'
 import { AdminButton } from '../components/AdminButton'
+import { KakaoTextButton } from '../components/KakaoText'
+import { condolenceText } from '../lib/kakaoTemplates'
+import { useSearchParams } from 'react-router-dom'
 
 type Kind = 'wedding' | 'funeral' | 'birth' | 'hospital' | 'other'
 
@@ -46,7 +49,9 @@ export function CondolencesPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [kind, setKind] = useState<Kind | 'all'>('all')
-  const [openId, setOpenId] = useState<string | null>(null)
+  const [params] = useSearchParams()
+  const [openId, setOpenId] = useState<string | null>(params.get('id'))
+  const org = useOrg()
   const [editing, setEditing] = useState<Condolence | 'new' | 'submit' | null>(null)
 
   const load = useCallback(async () => {
@@ -185,12 +190,15 @@ export function CondolencesPage() {
                         {c.support_amount != null && <div className="kv-row"><dt>경조금</dt><dd>{formatWon(c.support_amount)}</dd></div>}
                       </dl>
                       {c.description && <p className="pre-wrap">{c.description}</p>}
-                      {isAdmin && (
-                        <div className="btn-row">
-                          <AdminButton variant="secondary" className="btn-sm" onClick={() => setEditing(c)}>수정</AdminButton>
-                          <AdminButton variant="danger" className="btn-sm" onClick={() => remove(c)}>삭제</AdminButton>
-                        </div>
-                      )}
+                      <div className="btn-row">
+                        <KakaoTextButton build={() => condolenceText(org.org_name, c)} title={c.title} label="💬 카톡 알림 문구" />
+                        {isAdmin && (
+                          <>
+                            <AdminButton variant="secondary" className="btn-sm" onClick={() => setEditing(c)}>수정</AdminButton>
+                            <AdminButton variant="danger" className="btn-sm" onClick={() => remove(c)}>삭제</AdminButton>
+                          </>
+                        )}
+                      </div>
                     </div>
                   )}
                 </li>

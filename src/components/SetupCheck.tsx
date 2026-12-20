@@ -158,6 +158,12 @@ const UPDATES: Update[] = [
     done: '총회·회의록 설치 완료',
     probe: async () => !(await supabase.from('meetings').select('id').limit(1)).error,
   },
+  {
+    file: '20270108000100_dues_account.sql',
+    what: '회비 안내 문구 · 회비 계좌',
+    done: '회비 계좌 설치 완료',
+    probe: async () => !(await supabase.from('org_private_settings').select('id').limit(1)).error,
+  },
 ]
 
 /** 관리자 홈 화면: 아직 실행하지 않은 업데이트 SQL 안내 (휴대폰에서도 「복사 → 붙여넣기 → Run」 한 번이면 끝) */

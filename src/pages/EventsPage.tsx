@@ -7,6 +7,10 @@ import { formatEventTime, fromLocalInput, toLocalInput } from '../lib/datetime'
 import { nameOf, useMemberNames } from '../lib/useMemberNames'
 import { AdminButton } from '../components/AdminButton'
 import { useMenuSettings } from '../lib/menuSettings'
+import { useOrg } from '../lib/org'
+import { KakaoTextButton } from '../components/KakaoText'
+import { eventText } from '../lib/kakaoTemplates'
+import { useScrollToId } from '../lib/useScrollToId'
 
 interface EventRow {
   id: string
@@ -41,6 +45,7 @@ export function EventsPage() {
   const [error, setError] = useState<string | null>(null)
   const [editing, setEditing] = useState<EventRow | 'new' | null>(null)
   const [showPast, setShowPast] = useState(false)
+  useScrollToId('event-', !loading)
   const isAdmin = hasPermission(role, 'admin')
 
   const load = useCallback(async () => {
@@ -131,6 +136,7 @@ function EventCard({
   past?: boolean
 }) {
   const { member, role } = useAuth()
+  const org = useOrg()
   const names = useMemberNames()
   const [showList, setShowList] = useState(false)
   const [showMoney, setShowMoney] = useState(false)
@@ -183,7 +189,7 @@ function EventCard({
   }
 
   return (
-    <section className={`card event-card ${past ? 'is-past' : ''}`}>
+    <section id={`event-${e.id}`} className={`card event-card ${past ? 'is-past' : ''}`}>
       <div className="event-head">
         <div>
           {e.category && <span className="badge">{e.category}</span>}
@@ -238,6 +244,7 @@ function EventCard({
         <button type="button" className="btn btn-ghost btn-sm" onClick={() => setShowList((v) => !v)}>
           {showList ? '응답자 접기' : `응답자 보기 (${attendees.length})`}
         </button>
+        {!past && <KakaoTextButton build={() => eventText(org.org_name, e, headcount)} title={e.title} label="💬 카톡 안내" />}
         {canSeeMoney && (
           <button type="button" className="btn btn-ghost btn-sm" onClick={() => setShowMoney((v) => !v)}>
             {showMoney ? '정산 접기' : '💰 참석비 정산'}

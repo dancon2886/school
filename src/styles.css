@@ -752,3 +752,18 @@ html.big-text .stat-label { color: var(--text); }
   body.print-meeting .page > *:not(.meeting-doc) { display: none !important; }
   body.print-meeting .meeting-doc { border: 0; padding: 0; box-shadow: none; }
 }
+
+/* 카톡 문구 */
+.kakao-panel { margin-top: 8px; padding: 10px; border-radius: 10px; background: #fff9db; border: 1px solid #f5e08a; display: grid; gap: 8px; width: 100%; }
+.kakao-panel textarea { font-family: inherit; line-height: 1.55; background: #fff; }
+.kakao-panel p { margin: 0; }
+.flash { box-shadow: 0 0 0 3px var(--brand) !important; transition: box-shadow 0.4s; }
+
+/* 회비 안내 문구 */
+.dues-msg-open { margin-top: 10px; }
+.dues-msg { margin-top: 12px; padding-top: 12px; border-top: 1px dashed var(--line); display: grid; gap: 10px; }
+.dues-msg h4 { margin: 6px 0 0; }
+.dues-msg-row { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; align-items: center; }
+.dues-msg .is-sent { opacity: 0.65; }
+.inline-input { display: flex; gap: 6px; }
+.inline-input input { flex: 1; }

@@ -30,3 +30,4 @@ $P -d "$DB" -t -A -f supabase/tests/scenario_bylaws.sql 2>&1 | grep -E 'OK|FAIL|
 $P -d "$DB" -t -A -f supabase/tests/scenario_invites.sql 2>&1 | grep -E 'OK|FAIL|ERROR|통과'
 $P -d "$DB" -t -A -f supabase/tests/scenario_event_fee.sql 2>&1 | grep -E 'OK|FAIL|ERROR|통과'
 $P -d "$DB" -t -A -f supabase/tests/scenario_meetings.sql 2>&1 | grep -E 'OK|FAIL|ERROR|통과'
+$P -d "$DB" -t -A -f supabase/tests/scenario_dues_account.sql 2>&1 | grep -E 'OK|FAIL|ERROR|통과'

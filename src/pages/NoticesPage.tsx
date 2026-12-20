@@ -5,6 +5,10 @@ import { hasPermission } from '../lib/roles'
 import { errorMessage, formatDateTime } from '../lib/format'
 import { nameOf, useMemberNames } from '../lib/useMemberNames'
 import { AdminButton } from '../components/AdminButton'
+import { KakaoTextButton, KakaoTextPanel } from '../components/KakaoText'
+import { noticeText } from '../lib/kakaoTemplates'
+import { useOrg } from '../lib/org'
+import { useSearchParams } from 'react-router-dom'
 
 interface Notice {
   id: string
@@ -23,8 +27,12 @@ export function NoticesPage() {
   const [rows, setRows] = useState<Notice[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [openId, setOpenId] = useState<string | null>(null)
+  const org = useOrg()
+  const [params] = useSearchParams()
+  const [openId, setOpenId] = useState<string | null>(params.get('id'))
   const [editing, setEditing] = useState<Notice | 'new' | null>(null)
+  /** 방금 저장한 공지: 카톡방에도 알릴지 물어본다 */
+  const [justSaved, setJustSaved] = useState<{ notice: Notice; text: string } | null>(null)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -60,8 +68,20 @@ export function NoticesPage() {
         <NoticeForm
           notice={editing === 'new' ? null : editing}
           onCancel={() => setEditing(null)}
-          onSaved={() => { setEditing(null); void load() }}
+          onSaved={(n, isNew) => {
+            setEditing(null)
+            setOpenId(n.id)
+            if (isNew) setJustSaved({ notice: n, text: noticeText(org.org_name, n) })
+            void load()
+          }}
         />
+      )}
+      {justSaved && (
+        <section className="card">
+          <h3>✅ 공지를 올렸습니다. 카톡방에도 알릴까요?</h3>
+          <KakaoTextPanel text={justSaved.text} onChange={(t) => setJustSaved({ ...justSaved, text: t })}
+            title={justSaved.notice.title} onClose={() => setJustSaved(null)} />
+        </section>
       )}
       {error && <div className="alert alert-error">{error}</div>}
 
@@ -83,12 +103,15 @@ export function NoticesPage() {
                   {open && (
                     <div className="detail">
                       <p className="pre-wrap">{n.body}</p>
-                      {isAdmin && (
-                        <div className="btn-row">
-                          <AdminButton variant="secondary" className="btn-sm" onClick={() => setEditing(n)}>수정</AdminButton>
-                          <AdminButton variant="danger" className="btn-sm" onClick={() => remove(n)}>삭제</AdminButton>
-                        </div>
-                      )}
+                      <div className="btn-row">
+                        <KakaoTextButton build={() => noticeText(org.org_name, n)} title={n.title} label="💬 카톡 알림 문구" />
+                        {isAdmin && (
+                          <>
+                            <AdminButton variant="secondary" className="btn-sm" onClick={() => setEditing(n)}>수정</AdminButton>
+                            <AdminButton variant="danger" className="btn-sm" onClick={() => remove(n)}>삭제</AdminButton>
+                          </>
+                        )}
+                      </div>
                     </div>
                   )}
                 </li>
@@ -101,7 +124,7 @@ export function NoticesPage() {
   )
 }
 
-function NoticeForm({ notice, onCancel, onSaved }: { notice: Notice | null; onCancel: () => void; onSaved: () => void }) {
+function NoticeForm({ notice, onCancel, onSaved }: { notice: Notice | null; onCancel: () => void; onSaved: (n: Notice, isNew: boolean) => void }) {
   const [title, setTitle] = useState(notice?.title ?? '')
   const [body, setBody] = useState(notice?.body ?? '')
   const [pinned, setPinned] = useState(notice?.is_pinned ?? false)
@@ -113,12 +136,13 @@ function NoticeForm({ notice, onCancel, onSaved }: { notice: Notice | null; onCa
     setBusy(true)
     setError(null)
     const payload = { title: title.trim(), body: body.trim(), is_pinned: pinned }
-    const { error } = notice
-      ? await supabase.from('notices').update(payload).eq('id', notice.id)
-      : await supabase.from('notices').insert(payload)
+    const cols = 'id, title, body, is_pinned, author_id, published_at, updated_at'
+    const { data, error } = notice
+      ? await supabase.from('notices').update(payload).eq('id', notice.id).select(cols).single()
+      : await supabase.from('notices').insert(payload).select(cols).single()
     setBusy(false)
     if (error) return setError(errorMessage(error))
-    onSaved()
+    onSaved(data as Notice, !notice)
   }
 
   return (

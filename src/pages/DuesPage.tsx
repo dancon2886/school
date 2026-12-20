@@ -15,6 +15,7 @@ import { DuesRules } from '../components/DuesRules'
 import { YearPicker } from '../components/YearPicker'
 import { downloadCsv } from '../lib/csv'
 import { DuesLinkShare } from '../components/DuesLinkShare'
+import { DuesReminderMessages, type UnpaidRow } from '../components/DuesReminderMessages'
 import { DuesStartBox } from '../components/DuesStart'
 import { useDisplay } from '../lib/display'
 
@@ -120,6 +121,18 @@ function DuesStatus() {
     return rows.sort((a, b) => (b.due > 0 ? 1 : 0) - (a.due > 0 ? 1 : 0) || a.name.localeCompare(b.name, 'ko'))
   }, [all, names, onlyUnpaid, q, inView, sorter])
 
+  /** 회비 안내 문구용: 고른 기간에 낼 때가 됐는데 안 낸 회원 */
+  const unpaidRows = useMemo<UnpaidRow[]>(() => {
+    const m = new Map<string, Assessment[]>()
+    for (const a of all) {
+      if (!inView(a) || dueNow(a) <= 0) continue
+      if (!m.has(a.member_id)) m.set(a.member_id, [])
+      m.get(a.member_id)!.push(a)
+    }
+    return [...m.entries()].map(([id, items]) => ({ id, name: nameOf(names, id), items: items.sort(sorter) }))
+      .sort((a, b) => a.name.localeCompare(b.name, 'ko'))
+  }, [all, inView, names, sorter])
+
   /** 납부 현황 엑셀: 회원 한 줄에 월회비 1~12월 + 다른 회비, 남은 금액 */
   function exportStatus() {
     const monthly = types.filter((t) => cycleOf(t) === 'monthly' && all.some((a) => a.dues_type_id === t.id))
@@ -221,6 +234,7 @@ function DuesStatus() {
             {viewList.some((a) => dueNow(a) > 0) && (
               <ReminderButton year={year} month={month} unpaidMembers={new Set(viewList.filter((a) => dueNow(a) > 0).map((a) => a.member_id)).size} />
             )}
+            <DuesReminderMessages year={year} month={month} rows={unpaidRows} typeName={typeName} />
           </section>
 
           {viewList.length > 0 && (
