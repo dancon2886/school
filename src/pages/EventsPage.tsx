@@ -240,7 +240,7 @@ function EventCard({
         </button>
         {canSeeMoney && (
           <button type="button" className="btn btn-ghost btn-sm" onClick={() => setShowMoney((v) => !v)}>
-            {showMoney ? '정산 접기' : '💰 정산 보기'}
+            {showMoney ? '정산 접기' : '💰 참석비 정산'}
           </button>
         )}
         {isAdmin && (
@@ -264,7 +264,7 @@ function EventCard({
           {attendees.length === 0 && <p className="muted small">아직 응답한 회원이 없습니다.</p>}
         </div>
       )}
-      {showMoney && <EventSettlement event={e} headcount={headcount} isAdmin={isAdmin} />}
+      {showMoney && <EventFeeSettlement event={e} isAdmin={isAdmin} onChanged={onChanged} />}
     </section>
   )
 }
@@ -279,8 +279,8 @@ interface EventTxn {
   event_id: string | null
 }
 
-/** 행사 정산: 이 행사에 연결된 수입·지출과 예상 참가비 */
-function EventSettlement({ event: e, headcount, isAdmin }: { event: EventRow; headcount: number; isAdmin: boolean }) {
+/** 이 행사에 연결된 장부 거래 목록 */
+function EventLedger({ event: e, isAdmin }: { event: EventRow; isAdmin: boolean }) {
   const [rows, setRows] = useState<EventTxn[] | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -298,18 +298,8 @@ function EventSettlement({ event: e, headcount, isAdmin }: { event: EventRow; he
 
   if (error) return <div className="alert alert-error">{error}</div>
   if (!rows) return <p className="muted small">불러오는 중…</p>
-  const income = rows.filter((r) => r.direction === 'income').reduce((s, r) => s + r.amount, 0)
-  const expense = rows.filter((r) => r.direction === 'expense').reduce((s, r) => s + r.amount, 0)
-  const expected = e.fee * headcount
-
   return (
-    <div className="settlement">
-      <dl className="kv small">
-        {e.fee > 0 && <div className="kv-row"><dt>예상 참가비</dt><dd>{formatWon(e.fee)} × {headcount}명 = {formatWon(expected)}</dd></div>}
-        <div className="kv-row"><dt>들어온 돈</dt><dd className="txn-amount income">+{formatWon(income)}</dd></div>
-        <div className="kv-row"><dt>나간 돈</dt><dd className="txn-amount expense">-{formatWon(expense)}</dd></div>
-        <div className="kv-row"><dt><b>남은 돈</b></dt><dd><b>{income - expense < 0 ? '-' : ''}{formatWon(Math.abs(income - expense))}</b>{income - expense < 0 && ' (회비에서 지원)'}</dd></div>
-      </dl>
+    <div>
       {rows.length > 0 ? (
         <ul className="list compact">
           {rows.map((r) => (
@@ -321,6 +311,167 @@ function EventSettlement({ event: e, headcount, isAdmin }: { event: EventRow; he
         </ul>
       ) : <p className="muted small">아직 이 행사에 연결된 거래가 없습니다.</p>}
       {isAdmin && <p className="muted small">💡 수입·지출에서 거래를 눌러 「행사 연결」을 고르면 여기에 모입니다.</p>}
+    </div>
+  )
+}
+
+interface FeeSettlement {
+  fee: number
+  members: number
+  headcount: number
+  due_total: number
+  paid_total: number
+  paid_members: number
+  unpaid_members: number
+  unpaid_total: number
+  income: number
+  expense: number
+  expense_count: number
+  people: { member_id: string; name: string; guests: number; due: number; paid: number }[]
+  not_attending_paid: { member_id: string; name: string; paid: number }[]
+  me: { guests: number; due: number; paid: number } | null
+  staff: boolean
+}
+
+const up100 = (n: number) => Math.ceil(n / 100) * 100
+const down100 = (n: number) => Math.floor(n / 100) * 100
+
+/** 비정기 모임 참석비 자동 정산: 참석자 수 × 참가비 ↔ 실제 지출 */
+function EventFeeSettlement({ event: e, isAdmin, onChanged }: { event: EventRow; isAdmin: boolean; onChanged: () => void }) {
+  const [d, setD] = useState<FeeSettlement | null>(null)
+  const [missing, setMissing] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [info, setInfo] = useState<string | null>(null)
+  const [busy, setBusy] = useState<string | null>(null)
+
+  const load = useCallback(async () => {
+    const { data, error } = await supabase.rpc('get_event_settlement', { p_event: e.id })
+    if (error) {
+      if (/get_event_settlement|schema cache|PGRST202/.test(error.message + (error.code ?? ''))) return setMissing(true)
+      return setError(errorMessage(error))
+    }
+    setD(data as FeeSettlement)
+  }, [e.id])
+  useEffect(() => { void load() }, [load, e.fee])
+
+  if (missing) {
+    return (
+      <div className="settlement">
+        <p className="muted small">참석비 자동 정산은 업데이트 SQL(20270106) 실행 후 쓸 수 있습니다.</p>
+        <EventLedger event={e} isAdmin={isAdmin} />
+      </div>
+    )
+  }
+  if (error) return <div className="alert alert-error">{error}</div>
+  if (!d) return <p className="muted small">불러오는 중…</p>
+
+  const heads = d.headcount
+  const perHead = heads > 0 ? d.expense / heads : 0
+  const diff = d.due_total - d.expense            // 참가비로 걷을 돈 - 실제 지출
+  const ledger = d.income - d.expense             // 장부상 남은 돈
+
+  let verdict: { tone: 'ok' | 'short' | 'info'; title: string; body: string }
+  if (heads === 0) verdict = { tone: 'info', title: '참석자가 없습니다', body: '참석 신청이 모이면 자동으로 계산합니다.' }
+  else if (d.fee === 0 && d.expense === 0) verdict = { tone: 'info', title: '지출을 연결하면 1인당 금액을 계산합니다', body: '수입·지출에서 이 모임의 지출을 눌러 「행사 연결」을 고르세요.' }
+  else if (d.fee === 0) verdict = { tone: 'info', title: `1인당 ${formatWon(up100(perHead))}씩 내면 됩니다`, body: `지출 ${formatWon(d.expense)} ÷ ${heads}명 (100원 단위 올림)` }
+  else if (d.expense === 0) verdict = { tone: 'info', title: `참가비 ${formatWon(d.due_total)}를 걷습니다`, body: '지출을 연결하면 남는 돈·모자란 돈을 계산합니다.' }
+  else if (diff >= 0) verdict = { tone: 'ok', title: `참가비가 ${formatWon(diff)} 남습니다`, body: diff >= heads * 100 ? `1인당 ${formatWon(down100(diff / heads))}씩 돌려주거나, 회비로 적립하세요.` : '거의 딱 맞습니다.' }
+  else verdict = { tone: 'short', title: `${formatWon(-diff)} 모자랍니다`, body: `1인당 ${formatWon(up100(-diff / heads))}씩 더 걷거나, 회비에서 지원하세요.` }
+
+  async function mark(memberId: string, amount: number) {
+    setBusy(memberId)
+    setError(null)
+    const { error } = await supabase.rpc('set_event_fee_paid', { p_event: e.id, p_member: memberId, p_amount: amount })
+    setBusy(null)
+    if (error) return setError(errorMessage(error))
+    void load()
+  }
+  async function setFee(fee: number) {
+    if (!confirm(`참가비를 1인당 ${formatWon(fee)}으로 정할까요?\n참석자 모두의 낼 돈이 이 금액으로 계산됩니다.`)) return
+    const { error } = await supabase.from('events').update({ fee }).eq('id', e.id)
+    if (error) return setError(errorMessage(error))
+    setInfo(`참가비를 ${formatWon(fee)}으로 정했습니다. 이제 사람마다 「받음」을 누르세요.`)
+    onChanged()
+  }
+  async function copy() {
+    const lines = [
+      `[${e.title} 정산]`,
+      `참석 ${heads}명${heads !== d!.members ? ` (회원 ${d!.members} + 동반 ${heads - d!.members})` : ''}`,
+      `실제 지출 ${formatWon(d!.expense)}${heads ? ` → 1인당 ${formatWon(up100(perHead))}` : ''}`,
+      ...(d!.fee > 0 ? [`참가비 ${formatWon(d!.fee)} × ${heads}명 = ${formatWon(d!.due_total)}`] : []),
+      `👉 ${verdict.title}${verdict.tone === 'info' ? '' : ` — ${verdict.body}`}`,
+      ...(d!.staff && d!.fee > 0 && d!.unpaid_members > 0
+        ? [`아직 안 내신 분: ${d!.people.filter((p) => p.paid < p.due).map((p) => `${p.name}(${formatWon(p.due - p.paid)})`).join(', ')}`]
+        : []),
+    ]
+    try {
+      await navigator.clipboard.writeText(lines.join('\n'))
+      setInfo('정산 글을 복사했습니다. 카톡방에 붙여 넣으세요.')
+    } catch {
+      setError('복사하지 못했습니다.')
+    }
+  }
+
+  return (
+    <div className="settlement fee-settlement">
+      <h4>🧮 참석비 자동 정산</h4>
+      {info && <div className="alert alert-info">{info}</div>}
+      <div className={`fee-verdict fee-${verdict.tone}`}>
+        <b>{verdict.title}</b>
+        <span className="small">{verdict.body}</span>
+        {isAdmin && d.fee === 0 && d.expense > 0 && heads > 0 && (
+          <button type="button" className="btn btn-primary btn-sm" onClick={() => setFee(up100(perHead))}>1인당 {formatWon(up100(perHead))}을 참가비로 정하기</button>
+        )}
+      </div>
+
+      <table className="table small fee-table">
+        <tbody>
+          <tr><th>참석</th><td className="money">{heads}명{heads !== d.members && ` (회원 ${d.members} + 동반 ${heads - d.members})`}</td></tr>
+          {d.fee > 0 && <tr><th>걷을 참가비</th><td className="money">{formatWon(d.fee)} × {heads}명 = <b>{formatWon(d.due_total)}</b></td></tr>}
+          {d.fee > 0 && <tr><th>받은 참가비</th><td className="money">{formatWon(d.paid_total)} ({d.paid_members}명)</td></tr>}
+          {d.fee > 0 && d.unpaid_members > 0 && <tr><th>아직 안 낸 돈</th><td className="money expense">{formatWon(d.unpaid_total)} ({d.unpaid_members}명)</td></tr>}
+          <tr><th>실제 지출</th><td className="money">{formatWon(d.expense)} ({d.expense_count}건){heads > 0 && d.expense > 0 && <span className="muted"> · 1인당 {formatWon(Math.round(perHead))}</span>}</td></tr>
+          <tr className="fee-ledger"><th>장부 기준 남은 돈</th><td className="money">들어온 {formatWon(d.income)} − 나간 {formatWon(d.expense)} = <b>{ledger < 0 ? '-' : ''}{formatWon(Math.abs(ledger))}</b></td></tr>
+        </tbody>
+      </table>
+
+      {d.me && d.fee > 0 && (
+        <p className="small fee-me">내 참가비 {formatWon(d.me.due)}{d.me.guests > 0 && ` (동반 ${d.me.guests}명 포함)`} — {d.me.paid >= d.me.due ? <b className="ok">✓ 냄</b> : d.me.paid > 0 ? <b>{formatWon(d.me.due - d.me.paid)} 남음</b> : <b className="expense">아직 안 냄</b>}</p>
+      )}
+
+      {d.staff && d.fee > 0 && d.people.length > 0 && (
+        <details className="fee-people" open={d.unpaid_members > 0}>
+          <summary>사람별 참가비 ({d.paid_members}/{d.members}명 냄)</summary>
+          <ul className="list compact">
+            {d.people.map((p) => (
+              <li key={p.member_id} className="list-item">
+                <span className="small">{p.name}{p.guests > 0 && ` +${p.guests}`} · {formatWon(p.due)}</span>
+                <span className="btn-row">
+                  {p.paid >= p.due ? <span className="small ok">✓ 받음</span> : p.paid > 0 ? <span className="small">{formatWon(p.paid)} 받음</span> : <span className="small muted">안 냄</span>}
+                  {isAdmin && (p.paid >= p.due
+                    ? <button type="button" className="btn btn-ghost btn-sm" disabled={busy === p.member_id} onClick={() => mark(p.member_id, 0)}>취소</button>
+                    : <button type="button" className="btn btn-secondary btn-sm" disabled={busy === p.member_id} onClick={() => mark(p.member_id, p.due)}>받음</button>)}
+                </span>
+              </li>
+            ))}
+            {d.not_attending_paid.map((p) => (
+              <li key={p.member_id} className="list-item">
+                <span className="small">{p.name} · <span className="expense">참석 취소했는데 {formatWon(p.paid)} 받음</span></span>
+                {isAdmin && <button type="button" className="btn btn-ghost btn-sm" onClick={() => mark(p.member_id, 0)}>표시 지우기</button>}
+              </li>
+            ))}
+          </ul>
+          {isAdmin && <p className="muted small">「받음」은 표시일 뿐입니다. 실제 돈은 통장 내역(수입·지출)에서 이 행사에 연결해 주세요.</p>}
+        </details>
+      )}
+
+      <div className="btn-row">
+        <button type="button" className="btn btn-ghost btn-sm" onClick={copy}>💬 정산 글 복사</button>
+      </div>
+      <details className="small">
+        <summary>이 모임에 연결된 거래 보기</summary>
+        <EventLedger event={e} isAdmin={isAdmin} />
+      </details>
     </div>
   )
 }

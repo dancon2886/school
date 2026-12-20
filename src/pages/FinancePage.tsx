@@ -320,7 +320,7 @@ function TxnForm({ onCancel, onSaved }: { onCancel: () => void; onSaved: () => v
       </div>
       <label className="field"><span>내용</span><input value={description} onChange={(e) => setDescription(e.target.value)} placeholder="예: 송년회 식대" /></label>
       {events.length > 0 && (
-        <label className="field"><span>관련 행사 (선택 — 행사 정산에 모입니다)</span>
+        <label className="field"><span>관련 행사 (선택 — 참석비 정산에 모입니다)</span>
           <select value={eventId} onChange={(e) => setEventId(e.target.value)}>
             <option value="">없음</option>
             {events.map((e) => <option key={e.id} value={e.id}>{eventLabel(e)}</option>)}

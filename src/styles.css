@@ -693,3 +693,62 @@ html.big-text .stat-label { color: var(--text); }
   body.print-bylaws .bylaws-doc { border: 0; padding: 0; box-shadow: none; }
   body.print-bylaws .bylaws-head { display: none; }
 }
+
+/* 회원 초대 링크 */
+.invite-url { display: block; margin-top: 4px; font-size: 0.8rem; color: var(--muted); word-break: break-all; }
+.invite-create { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--line); }
+.invite-qr { margin-top: 6px; }
+.invite-poster { text-align: center; border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
+.invite-poster h2 { margin: 0 0 4px; }
+.invite-poster p { margin: 4px 0; }
+.invite-poster img { max-width: 100%; height: auto; image-rendering: pixelated; }
+.invite-old { margin-top: 12px; }
+@media print {
+  body.print-invite * { visibility: hidden; }
+  body.print-invite .invite-poster, body.print-invite .invite-poster * { visibility: visible; }
+  body.print-invite .invite-poster { position: absolute; left: 0; top: 0; width: 100%; border: 0; padding-top: 40px; }
+  body.print-invite .invite-poster h2 { font-size: 2rem; }
+  body.print-invite .invite-poster p { font-size: 1.2rem; }
+  body.print-invite .invite-poster img { width: 70%; max-width: 480px; }
+}
+
+/* 비정기 모임 참석비 자동 정산 */
+.fee-settlement h4 { margin: 4px 0 8px; }
+.fee-verdict { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; border-radius: 10px; padding: 10px 12px; margin-bottom: 10px; }
+.fee-verdict b { font-size: 1.05rem; }
+.fee-ok { background: var(--ok-soft); color: #1d6b3a; }
+.fee-short { background: var(--danger-soft); color: var(--danger); }
+.fee-info { background: var(--brand-soft); }
+.fee-table td.money { text-align: right; }
+.fee-table .fee-ledger th, .fee-table .fee-ledger td { color: var(--muted); }
+.fee-settlement .ok { color: #1d6b3a; }
+.fee-settlement .expense { color: #b42318; }
+.fee-me { margin: 6px 0; }
+.fee-people { margin: 8px 0; }
+.fee-people .list-item { align-items: center; }
+
+/* 총회·회의록 */
+.meeting-row { display: flex; flex-direction: column; gap: 2px; align-items: flex-start; width: 100%; }
+.meeting-title { margin: 6px 0 10px; font-size: 1.2rem; }
+.agenda-list { padding-left: 0; list-style: none; margin: 0; display: grid; gap: 10px; }
+.agenda-item { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+.agenda-item p { margin: 4px 0 0; }
+.agenda-head { display: flex; justify-content: space-between; gap: 8px; align-items: flex-start; }
+.agenda-head .badge { white-space: nowrap; flex-shrink: 0; }
+.mini-field { display: flex; flex-direction: column; gap: 2px; font-size: 0.8rem; color: var(--muted); }
+.mini-field input, .mini-field select { width: 100%; }
+.agenda-approved { background: var(--ok-soft); color: #1d6b3a; }
+.agenda-rejected { background: var(--danger-soft); color: var(--danger); }
+.agenda-tabled { background: var(--warn-soft); color: #7a5600; }
+.badge-ok { background: var(--ok-soft); color: #1d6b3a; }
+.meeting-minutes { background: var(--bg); border-radius: 8px; padding: 10px 12px; line-height: 1.7; }
+.agenda-edit { padding-left: 0; list-style: none; display: grid; gap: 12px; margin: 0 0 8px; }
+.agenda-edit li { border: 1px solid var(--line); border-radius: 10px; padding: 8px; display: grid; gap: 6px; }
+.agenda-edit-row { display: flex; gap: 6px; }
+.agenda-edit-row input { flex: 1; }
+.agenda-result-row { display: grid; grid-template-columns: 1.2fr 1fr 1fr 1fr; gap: 6px; }
+.agenda-result-row .agenda-note { grid-column: 1 / -1; }
+@media print {
+  body.print-meeting .page > *:not(.meeting-doc) { display: none !important; }
+  body.print-meeting .meeting-doc { border: 0; padding: 0; box-shadow: none; }
+}

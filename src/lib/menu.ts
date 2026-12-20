@@ -28,6 +28,7 @@ export const MENU: MenuItem[] = [
   { path: '/albums', key: 'albums', label: '사진첩', icon: '🖼️' },
   { path: '/reports', key: 'reports', label: '통계·결산', icon: '📊' },
   { path: '/bylaws', label: '회칙', icon: '📜' },
+  { path: '/meetings', label: '총회·회의록', icon: '🗂️' },
   { path: '/admin', label: '관리자 설정', icon: '⚙️' },
 ]
 

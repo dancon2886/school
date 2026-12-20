@@ -3,7 +3,7 @@
 -- 자동 생성 파일입니다(npm run db:bundle). 직접 고치지 말고 supabase/migrations/ 를 고치세요.
 -- 사용법: Supabase 대시보드 > SQL Editor > New query 에 전체를 붙여넣고 Run.
 -- 전체가 하나의 트랜잭션으로 실행되므로, 중간에 오류가 나면 아무것도 적용되지 않습니다.
--- 포함 파일: 20261217000100_types_and_tables.sql, 20261217000200_helpers_and_triggers.sql, 20261217000300_rls_policies.sql, 20261217000400_auth_and_rpc.sql, 20261217000500_storage.sql, 20261217000600_seed.sql, 20261218000100_menu_visibility.sql, 20261219000100_dues_and_bank_import.sql, 20261220000100_monthly_dues_and_reports.sql, 20261221000100_org_settings.sql, 20261222000100_dues_share_links.sql, 20261223000100_big_text_default.sql, 20261224000100_dues_start_month.sql, 20261225000100_condolence_requests.sql, 20261226000100_kakao_login.sql, 20261227000100_transaction_receipts.sql, 20261228000100_id_login.sql, 20261229000100_birthday.sql, 20261230000100_year_settlement.sql, 20261231000100_unpaid_board.sql, 20270101000100_receipts_public.sql, 20270102000100_birthday_month.sql, 20270103000100_role_handover.sql, 20270104000100_bylaws.sql
+-- 포함 파일: 20261217000100_types_and_tables.sql, 20261217000200_helpers_and_triggers.sql, 20261217000300_rls_policies.sql, 20261217000400_auth_and_rpc.sql, 20261217000500_storage.sql, 20261217000600_seed.sql, 20261218000100_menu_visibility.sql, 20261219000100_dues_and_bank_import.sql, 20261220000100_monthly_dues_and_reports.sql, 20261221000100_org_settings.sql, 20261222000100_dues_share_links.sql, 20261223000100_big_text_default.sql, 20261224000100_dues_start_month.sql, 20261225000100_condolence_requests.sql, 20261226000100_kakao_login.sql, 20261227000100_transaction_receipts.sql, 20261228000100_id_login.sql, 20261229000100_birthday.sql, 20261230000100_year_settlement.sql, 20261231000100_unpaid_board.sql, 20270101000100_receipts_public.sql, 20270102000100_birthday_month.sql, 20270103000100_role_handover.sql, 20270104000100_bylaws.sql, 20270105000100_member_invites.sql, 20270106000100_event_fee_settlement.sql, 20270107000100_meetings.sql
 -- =====================================================================
 
 begin;
@@ -4929,11 +4929,15 @@ drop trigger if exists zz_audit on public.bylaws_versions;
 create trigger zz_audit after insert or update or delete on public.bylaws_versions
   for each row execute function public.audit_row_change();
 
--- 새 판 저장 (관리자)
+-- 새 판 저장 (관리자). 20270107(총회·회의록)이 안건 연결을 더한 판으로 바꾼다 → 이미 있으면 그대로 둔다
+do $do$
+begin
+  if to_regprocedure('public.save_bylaws(text, text, date, text, uuid)') is null then
+    execute $sql$
 create or replace function public.save_bylaws(p_title text, p_body text, p_effective_date date default null, p_note text default null)
 returns integer
 language plpgsql security definer set search_path = ''
-as $$
+as $f$
 declare v_version integer;
 begin
   if not public.is_admin() then
@@ -4946,7 +4950,10 @@ begin
   insert into public.bylaws_versions (version, title, body, effective_date, note, created_by)
   values (v_version, btrim(p_title), p_body, p_effective_date, nullif(btrim(coalesce(p_note, '')), ''), public.current_member_id());
   return v_version;
-end $$;
+end $f$
+$sql$;
+  end if;
+end $do$;
 
 -- 판 내리기 / 되살리기 (관리자)
 create or replace function public.hide_bylaws_version(p_id uuid, p_hide boolean default true)
@@ -4963,12 +4970,554 @@ begin
   if not found then raise exception '회칙 판을 찾을 수 없습니다'; end if;
 end $$;
 
-revoke all on function public.save_bylaws(text, text, date, text) from public, anon;
 revoke all on function public.hide_bylaws_version(uuid, boolean) from public, anon;
-grant execute on function public.save_bylaws(text, text, date, text) to authenticated;
+do $do$
+begin
+  if to_regprocedure('public.save_bylaws(text, text, date, text)') is not null then
+    revoke all on function public.save_bylaws(text, text, date, text) from public, anon;
+    grant execute on function public.save_bylaws(text, text, date, text) to authenticated;
+  end if;
+end $do$;
 grant execute on function public.hide_bylaws_version(uuid, boolean) to authenticated;
 
 select '회칙 설치 완료' as result;
+
+
+-- >>>>>>>>>>>>>>>>>>>> 20270105000100_member_invites.sql
+-- =====================================================================
+-- 회원 초대 링크
+--
+-- 관리자가 초대 링크(QR)를 만들어 단톡방·총회에 올린다.
+--   https://(사이트)/join/초대코드  → 모임 이름이 보이는 가입 화면
+-- · 「바로 승인」을 켠 링크로 가입하면 운영진 승인 없이 바로 회원이 된다(기본: 끔)
+-- · 기한·최대 인원을 정할 수 있고, 언제든 「링크 끊기」로 막는다
+-- · 링크가 끊겼거나 만료돼도 가입은 되며, 그때는 평소처럼 승인 대기로 들어간다
+-- 여러 번 실행해도 안전하다.
+-- =====================================================================
+
+do $$
+begin
+  if to_regclass('public.org_settings') is null then
+    raise exception '먼저 20261221000100_org_settings.sql 을 실행하세요';
+  end if;
+end $$;
+
+create table if not exists public.member_invites (
+  id            uuid primary key default gen_random_uuid(),
+  code          text not null unique check (code ~ '^[a-z0-9]{8,32}$'),
+  label         text check (label is null or char_length(label) <= 50),
+  auto_approve  boolean not null default false,
+  expires_at    timestamptz,
+  max_uses      integer check (max_uses is null or max_uses between 1 and 10000),
+  use_count     integer not null default 0,
+  created_by    uuid references public.members(id) on delete set null,
+  created_at    timestamptz not null default now(),
+  revoked_at    timestamptz
+);
+comment on table public.member_invites is '회원 초대 링크 — 코드는 관리자만 본다';
+
+alter table public.member_invites enable row level security;
+drop policy if exists member_invites_select on public.member_invites;
+create policy member_invites_select on public.member_invites
+  for select to authenticated using ((select public.is_admin()));
+-- 쓰기 정책 없음: 아래 함수로만
+
+drop trigger if exists zz_audit on public.member_invites;
+create trigger zz_audit after insert or update or delete on public.member_invites
+  for each row execute function public.audit_row_change();
+
+alter table public.members
+  add column if not exists joined_invite_id uuid references public.member_invites(id) on delete set null;
+comment on column public.members.joined_invite_id is '가입할 때 쓴 초대 링크';
+
+-- 링크를 지금 쓸 수 있나
+create or replace function public._invite_usable(i public.member_invites)
+returns boolean
+language sql stable set search_path = ''
+as $$ select i.revoked_at is null and (i.expires_at is null or i.expires_at > now()) and (i.max_uses is null or i.use_count < i.max_uses) $$;
+
+-- 만들기 (관리자)
+create or replace function public.create_member_invite(p_label text default null, p_auto_approve boolean default false,
+                                                       p_days integer default 30, p_max_uses integer default null)
+returns text
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  v_code text := '';
+  v_chars constant text := 'abcdefghjkmnpqrstuvwxyz23456789';
+  v_bytes bytea;
+begin
+  if not public.is_admin() then
+    raise exception '초대 링크는 관리자만 만들 수 있습니다.' using errcode = '42501';
+  end if;
+  if p_days is not null and (p_days < 1 or p_days > 365) then
+    raise exception '기한은 1~365일로 정해 주세요.';
+  end if;
+  if p_max_uses is not null and (p_max_uses < 1 or p_max_uses > 10000) then
+    raise exception '최대 인원이 올바르지 않습니다.';
+  end if;
+  v_bytes := extensions.gen_random_bytes(10);
+  for k in 0..9 loop
+    v_code := v_code || substr(v_chars, 1 + (get_byte(v_bytes, k) % length(v_chars)), 1);
+  end loop;
+  insert into public.member_invites (code, label, auto_approve, expires_at, max_uses, created_by)
+  values (v_code, nullif(btrim(coalesce(p_label, '')), ''), coalesce(p_auto_approve, false),
+          case when p_days is null then null else now() + make_interval(days => p_days) end,
+          p_max_uses, public.current_member_id());
+  return v_code;
+end $$;
+
+-- 끊기 (관리자)
+create or replace function public.revoke_member_invite(p_id uuid)
+returns void
+language plpgsql security definer set search_path = ''
+as $$
+begin
+  if not public.is_admin() then
+    raise exception '초대 링크는 관리자만 끊을 수 있습니다.' using errcode = '42501';
+  end if;
+  update public.member_invites set revoked_at = coalesce(revoked_at, now()) where id = p_id;
+  if not found then raise exception '초대 링크를 찾을 수 없습니다.'; end if;
+end $$;
+
+-- 가입 화면용 (로그인 없이): 모임 이름과 링크 상태만
+create or replace function public.get_member_invite(p_code text)
+returns jsonb
+language plpgsql stable security definer set search_path = ''
+as $$
+declare
+  i public.member_invites;
+  o public.org_settings;
+begin
+  select * into o from public.org_settings limit 1;
+  select * into i from public.member_invites where code = lower(btrim(coalesce(p_code, '')));
+  if i.id is null or not public._invite_usable(i) then
+    return jsonb_build_object('valid', false, 'org_name', o.org_name);
+  end if;
+  return jsonb_build_object(
+    'valid', true,
+    'org_name', o.org_name,
+    'org_type', o.org_type,
+    'auto_approve', i.auto_approve,
+    'expires_at', i.expires_at
+  );
+end $$;
+
+-- 가입 직후(회원 행이 생긴 다음): 초대 코드가 맞으면 기록하고, 바로 승인 링크면 승인
+create or replace function public.apply_member_invite()
+returns trigger
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  v_code text := lower(btrim(coalesce(new.raw_user_meta_data ->> 'invite_code', '')));
+  v_member uuid;
+  v_invite uuid;
+  v_auto boolean;
+  v_by uuid;
+begin
+  if v_code = '' then return new; end if;
+  select id into v_member from public.members where user_id = new.id and status = 'pending' and deleted_at is null;
+  if v_member is null then return new; end if;
+
+  update public.member_invites i
+     set use_count = i.use_count + 1
+   where i.code = v_code and public._invite_usable(i)
+  returning i.id, i.auto_approve, i.created_by into v_invite, v_auto, v_by;
+  if v_invite is null then return new; end if;   -- 끊긴·만료 링크: 평소처럼 승인 대기
+
+  perform set_config('app.member_rpc', 'on', true);
+  update public.members
+     set joined_invite_id = v_invite,
+         status      = case when v_auto then 'approved' else status end,
+         approved_at = case when v_auto then now() else approved_at end,
+         approved_by = case when v_auto then v_by else approved_by end
+   where id = v_member;
+  perform set_config('app.member_rpc', 'off', true);
+
+  if v_auto then
+    insert into public.membership_roles (member_id, role, granted_by)
+    values (v_member, 'member', v_by)
+    on conflict (member_id) do nothing;
+    insert into public.notifications (member_id, title, body, link)
+    values (v_member, '가입을 환영합니다', '초대 링크로 가입되어 바로 모든 메뉴를 쓸 수 있습니다.', '/');
+  end if;
+  return new;
+exception when others then
+  -- 초대 처리에 문제가 있어도 가입 자체는 막지 않는다(승인 대기로 남음)
+  return new;
+end $$;
+
+-- on_auth_user_created(회원 행 만들기) 다음에 돌도록 이름 순서를 맞춘다
+drop trigger if exists on_auth_user_invite on auth.users;
+create trigger on_auth_user_invite
+  after insert on auth.users
+  for each row execute function public.apply_member_invite();
+
+revoke all on function public._invite_usable(public.member_invites) from public, anon, authenticated;
+revoke all on function public.apply_member_invite() from public, anon, authenticated;
+revoke all on function public.create_member_invite(text, boolean, integer, integer) from public, anon;
+revoke all on function public.revoke_member_invite(uuid) from public, anon;
+grant execute on function public.create_member_invite(text, boolean, integer, integer) to authenticated;
+grant execute on function public.revoke_member_invite(uuid) to authenticated;
+grant execute on function public.get_member_invite(text) to anon, authenticated;
+
+select '회원 초대 링크 설치 완료' as result;
+
+
+-- >>>>>>>>>>>>>>>>>>>> 20270106000100_event_fee_settlement.sql
+-- =====================================================================
+-- 비정기 모임 참석비 자동 정산
+--
+-- 모임·행사 카드의 「💰 참석비 정산」
+--   · 걷을 참가비 = 참가비 × 참석 인원(동반 포함)
+--   · 누가 냈는지: 관리자가 사람마다 「받음」 표시 (본인과 운영진만 봄)
+--   · 실제 지출(장부에서 이 행사에 연결한 지출)과 비교 → 남는 돈 / 모자란 돈, 1인당 얼마
+--   · 참가비 없이 나중에 나누는 모임(N빵)은 지출 ÷ 인원으로 1인당 금액을 계산
+-- 여러 번 실행해도 안전하다.
+-- =====================================================================
+
+do $$
+begin
+  if to_regprocedure('public.can_view_menu(text)') is null then
+    raise exception '먼저 20261218000100_menu_visibility.sql 을 실행하세요';
+  end if;
+end $$;
+
+create table if not exists public.event_fee_payments (
+  event_id   uuid not null references public.events(id),
+  member_id  uuid not null references public.members(id),
+  amount     bigint not null check (amount > 0 and amount <= 100000000),
+  paid_at    timestamptz not null default now(),
+  marked_by  uuid references public.members(id) on delete set null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  primary key (event_id, member_id)
+);
+comment on table public.event_fee_payments is '행사 참가비 받음 표시 — 본인과 운영진만 본다';
+
+alter table public.event_fee_payments enable row level security;
+drop policy if exists event_fee_payments_select on public.event_fee_payments;
+create policy event_fee_payments_select on public.event_fee_payments
+  for select to authenticated
+  using ((select public.can_view_all()) or member_id = (select public.current_member_id()));
+-- 쓰기 정책 없음: set_event_fee_paid 로만
+
+drop trigger if exists set_updated_at on public.event_fee_payments;
+create trigger set_updated_at before update on public.event_fee_payments
+  for each row execute function public.set_updated_at();
+drop trigger if exists zz_audit on public.event_fee_payments;
+create trigger zz_audit after insert or update or delete on public.event_fee_payments
+  for each row execute function public.audit_row_change();
+
+-- 받음 표시 (관리자). 금액 0 또는 null 이면 표시 지움
+create or replace function public.set_event_fee_paid(p_event uuid, p_member uuid, p_amount bigint)
+returns void
+language plpgsql security definer set search_path = ''
+as $$
+begin
+  if not public.is_admin() then
+    raise exception '참가비 받음 표시는 관리자만 할 수 있습니다.' using errcode = '42501';
+  end if;
+  if not exists (select 1 from public.events e where e.id = p_event and e.deleted_at is null) then
+    raise exception '행사를 찾을 수 없습니다.' using errcode = 'P0001';
+  end if;
+  if coalesce(p_amount, 0) <= 0 then
+    delete from public.event_fee_payments where event_id = p_event and member_id = p_member;
+    return;
+  end if;
+  if not exists (select 1 from public.members m where m.id = p_member and m.deleted_at is null) then
+    raise exception '회원을 찾을 수 없습니다.' using errcode = 'P0001';
+  end if;
+  insert into public.event_fee_payments (event_id, member_id, amount, marked_by)
+  values (p_event, p_member, p_amount, public.current_member_id())
+  on conflict (event_id, member_id) do update
+    set amount = excluded.amount, paid_at = now(), marked_by = excluded.marked_by;
+end $$;
+
+-- 정산 한눈에
+create or replace function public.get_event_settlement(p_event uuid)
+returns jsonb
+language plpgsql stable security definer set search_path = ''
+as $$
+declare
+  v_staff boolean := public.can_view_all();
+  v_me uuid := public.current_member_id();
+  e public.events;
+  v jsonb;
+begin
+  if not (public.is_approved() and public.can_view_menu('events') and (v_staff or public.can_view_menu('finance'))) then
+    raise exception '정산을 볼 권한이 없습니다.' using errcode = '42501';
+  end if;
+  select * into e from public.events where id = p_event and deleted_at is null;
+  if e.id is null then
+    raise exception '행사를 찾을 수 없습니다.' using errcode = 'P0001';
+  end if;
+
+  with a as (
+    select ea.member_id, ea.guest_count, m.name, 1 + ea.guest_count as heads,
+           (1 + ea.guest_count) * e.fee as due,
+           coalesce(p.amount, 0) as paid
+      from public.event_attendees ea
+      join public.members m on m.id = ea.member_id
+      left join public.event_fee_payments p on p.event_id = ea.event_id and p.member_id = ea.member_id
+     where ea.event_id = e.id and ea.status = 'attending'
+  ),
+  extra as (   -- 참석을 취소했는데 받음 표시가 남은 사람
+    select p.member_id, m.name, p.amount
+      from public.event_fee_payments p
+      join public.members m on m.id = p.member_id
+     where p.event_id = e.id
+       and not exists (select 1 from public.event_attendees ea
+                        where ea.event_id = e.id and ea.member_id = p.member_id and ea.status = 'attending')
+  ),
+  t as (
+    select coalesce(sum(x.amount) filter (where x.direction = 'income'), 0) as income,
+           coalesce(sum(x.amount) filter (where x.direction = 'expense'), 0) as expense,
+           count(*) filter (where x.direction = 'expense') as expense_count
+      from public.transactions x
+     where x.event_id = e.id and x.deleted_at is null
+  )
+  select jsonb_build_object(
+    'event_id', e.id,
+    'title', e.title,
+    'fee', e.fee,
+    'starts_at', e.starts_at,
+    'members', (select count(*) from a),
+    'headcount', (select coalesce(sum(heads), 0) from a),
+    'due_total', (select coalesce(sum(due), 0) from a),
+    'paid_total', (select coalesce(sum(paid), 0) from a) + (select coalesce(sum(amount), 0) from extra),
+    'paid_members', (select count(*) from a where paid > 0),
+    'unpaid_members', (select count(*) from a where paid < due),
+    'unpaid_total', (select coalesce(sum(greatest(due - paid, 0)), 0) from a),
+    'income', t.income,
+    'expense', t.expense,
+    'expense_count', t.expense_count,
+    'people', case when v_staff then
+        (select coalesce(jsonb_agg(jsonb_build_object('member_id', member_id, 'name', name, 'guests', guest_count,
+                                                      'due', due, 'paid', paid) order by (paid >= due), name), '[]') from a)
+      else '[]'::jsonb end,
+    'not_attending_paid', case when v_staff then
+        (select coalesce(jsonb_agg(jsonb_build_object('member_id', member_id, 'name', name, 'paid', amount)), '[]') from extra)
+      else '[]'::jsonb end,
+    'me', (select jsonb_build_object('guests', guest_count, 'due', due, 'paid', paid) from a where member_id = v_me),
+    'staff', v_staff
+  ) into v
+  from t;
+  return v;
+end $$;
+
+revoke all on function public.set_event_fee_paid(uuid, uuid, bigint) from public, anon;
+revoke all on function public.get_event_settlement(uuid) from public, anon;
+grant execute on function public.set_event_fee_paid(uuid, uuid, bigint) to authenticated;
+grant execute on function public.get_event_settlement(uuid) to authenticated;
+
+select '참석비 정산 설치 완료' as result;
+
+
+-- >>>>>>>>>>>>>>>>>>>> 20270107000100_meetings.sql
+-- =====================================================================
+-- 총회 안건 · 회의록 (+ 회칙 개정 이력 연결)
+--
+-- 메뉴 「총회·회의록」
+--   · 관리자가 회의(정기총회·임시총회·운영진 회의)를 만들고 안건을 미리 올린다 → 회원 모두 미리 본다
+--   · 회의가 끝나면 안건마다 가결/부결/보류와 찬성·반대 수, 회의록을 적고 「회의록 확정」
+--   · 회칙을 고친 안건은 회칙 판과 연결: 「회칙 3판 — 2027 정기총회 제2호 안건 의결(찬성 20·반대 2)」
+-- 여러 번 실행해도 안전하다.
+-- =====================================================================
+
+do $$
+begin
+  if to_regclass('public.bylaws_versions') is null then
+    raise exception '먼저 20270104000100_bylaws.sql 을 실행하세요';
+  end if;
+end $$;
+
+create table if not exists public.meetings (
+  id          uuid primary key default gen_random_uuid(),
+  kind        text not null default 'general' check (kind in ('general', 'extra', 'board', 'other')),
+  title       text not null check (char_length(title) between 1 and 100),
+  held_on     date not null,
+  location    text check (location is null or char_length(location) <= 200),
+  attendees   integer check (attendees is null or attendees between 0 and 100000),
+  status      text not null default 'planned' check (status in ('planned', 'done')),
+  minutes     text check (minutes is null or char_length(minutes) <= 50000),
+  created_by  uuid references public.members(id) on delete set null,
+  created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now(),
+  deleted_at  timestamptz
+);
+comment on table public.meetings is '총회·회의 (안건과 회의록)';
+
+create table if not exists public.meeting_agendas (
+  id             uuid primary key default gen_random_uuid(),
+  meeting_id     uuid not null references public.meetings(id),
+  sort_order     integer not null default 1,
+  title          text not null check (char_length(title) between 1 and 200),
+  description    text check (description is null or char_length(description) <= 5000),
+  result         text not null default 'pending' check (result in ('pending', 'approved', 'rejected', 'tabled', 'reported')),
+  votes_for      integer check (votes_for is null or votes_for >= 0),
+  votes_against  integer check (votes_against is null or votes_against >= 0),
+  votes_abstain  integer check (votes_abstain is null or votes_abstain >= 0),
+  result_note    text check (result_note is null or char_length(result_note) <= 2000),
+  created_at     timestamptz not null default now(),
+  updated_at     timestamptz not null default now(),
+  deleted_at     timestamptz
+);
+create index if not exists meeting_agendas_meeting_idx on public.meeting_agendas (meeting_id, sort_order);
+
+alter table public.bylaws_versions
+  add column if not exists agenda_id uuid references public.meeting_agendas(id) on delete set null;
+comment on column public.bylaws_versions.agenda_id is '이 판을 의결한 회의 안건';
+
+alter table public.meetings enable row level security;
+alter table public.meeting_agendas enable row level security;
+
+drop policy if exists meetings_select on public.meetings;
+create policy meetings_select on public.meetings
+  for select to authenticated
+  using ((select public.can_view_all()) or ((select public.is_approved()) and deleted_at is null));
+
+create or replace function public.meeting_alive(p_id uuid)
+returns boolean
+language sql stable security definer set search_path = ''
+as $$ select exists (select 1 from public.meetings m where m.id = p_id and m.deleted_at is null) $$;
+
+drop policy if exists meeting_agendas_select on public.meeting_agendas;
+create policy meeting_agendas_select on public.meeting_agendas
+  for select to authenticated
+  using ((select public.can_view_all())
+         or ((select public.is_approved()) and deleted_at is null and public.meeting_alive(meeting_id)));
+-- 쓰기 정책 없음: save_meeting / delete_meeting 으로만
+
+do $$
+declare t text;
+begin
+  foreach t in array array['meetings', 'meeting_agendas'] loop
+    execute format('drop trigger if exists set_updated_at on public.%I', t);
+    execute format('create trigger set_updated_at before update on public.%I for each row execute function public.set_updated_at()', t);
+    execute format('drop trigger if exists zz_audit on public.%I', t);
+    execute format('create trigger zz_audit after insert or update or delete on public.%I for each row execute function public.audit_row_change()', t);
+  end loop;
+end $$;
+
+create or replace function public._int_or_null(p text)
+returns integer
+language plpgsql immutable set search_path = ''
+as $$ begin return case when p ~ '^\d{1,6}$' then p::integer else null end; end $$;
+
+-- 회의 저장(새로 만들기·고치기) + 안건 한꺼번에 (관리자)
+create or replace function public.save_meeting(p_id uuid, p jsonb)
+returns uuid
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  v_id uuid := p_id;
+  v_keep uuid[] := '{}';
+  a jsonb;
+  v_aid uuid;
+  k integer := 0;
+begin
+  if not public.is_admin() then
+    raise exception '회의록은 관리자만 쓸 수 있습니다.' using errcode = '42501';
+  end if;
+  if coalesce(btrim(p ->> 'title'), '') = '' then raise exception '회의 이름을 적어 주세요.'; end if;
+  if coalesce(p ->> 'held_on', '') !~ '^\d{4}-\d{2}-\d{2}$' then raise exception '회의 날짜를 골라 주세요.'; end if;
+  if jsonb_typeof(coalesce(p -> 'agendas', '[]'::jsonb)) <> 'array' then raise exception '안건 형식이 올바르지 않습니다.'; end if;
+  if jsonb_array_length(coalesce(p -> 'agendas', '[]'::jsonb)) > 50 then raise exception '안건은 50개까지 올릴 수 있습니다.'; end if;
+
+  if v_id is null then
+    insert into public.meetings (kind, title, held_on, location, attendees, status, minutes, created_by)
+    values (coalesce(p ->> 'kind', 'general'), btrim(p ->> 'title'), (p ->> 'held_on')::date,
+            nullif(btrim(coalesce(p ->> 'location', '')), ''), public._int_or_null(p ->> 'attendees'),
+            coalesce(p ->> 'status', 'planned'), nullif(p ->> 'minutes', ''), public.current_member_id())
+    returning id into v_id;
+  else
+    update public.meetings
+       set kind = coalesce(p ->> 'kind', kind), title = btrim(p ->> 'title'), held_on = (p ->> 'held_on')::date,
+           location = nullif(btrim(coalesce(p ->> 'location', '')), ''), attendees = public._int_or_null(p ->> 'attendees'),
+           status = coalesce(p ->> 'status', status), minutes = nullif(p ->> 'minutes', '')
+     where id = v_id and deleted_at is null;
+    if not found then raise exception '회의를 찾을 수 없습니다.' using errcode = 'P0001'; end if;
+  end if;
+
+  for a in select * from jsonb_array_elements(coalesce(p -> 'agendas', '[]'::jsonb)) loop
+    if coalesce(btrim(a ->> 'title'), '') = '' then continue; end if;
+    k := k + 1;
+    v_aid := null;
+    if coalesce(a ->> 'id', '') ~ '^[0-9a-f-]{36}$' then
+      update public.meeting_agendas
+         set sort_order = k, title = btrim(a ->> 'title'), description = nullif(a ->> 'description', ''),
+             result = coalesce(nullif(a ->> 'result', ''), 'pending'),
+             votes_for = public._int_or_null(a ->> 'votes_for'), votes_against = public._int_or_null(a ->> 'votes_against'),
+             votes_abstain = public._int_or_null(a ->> 'votes_abstain'), result_note = nullif(a ->> 'result_note', ''),
+             deleted_at = null
+       where id = (a ->> 'id')::uuid and meeting_id = v_id
+      returning id into v_aid;
+    end if;
+    if v_aid is null then
+      insert into public.meeting_agendas (meeting_id, sort_order, title, description, result, votes_for, votes_against, votes_abstain, result_note)
+      values (v_id, k, btrim(a ->> 'title'), nullif(a ->> 'description', ''), coalesce(nullif(a ->> 'result', ''), 'pending'),
+              public._int_or_null(a ->> 'votes_for'), public._int_or_null(a ->> 'votes_against'),
+              public._int_or_null(a ->> 'votes_abstain'), nullif(a ->> 'result_note', ''))
+      returning id into v_aid;
+    end if;
+    v_keep := v_keep || v_aid;
+  end loop;
+
+  -- 목록에서 뺀 안건은 숨김(기록은 남김)
+  update public.meeting_agendas set deleted_at = now()
+   where meeting_id = v_id and deleted_at is null and not (id = any (v_keep));
+  return v_id;
+end $$;
+
+create or replace function public.delete_meeting(p_id uuid)
+returns void
+language plpgsql security definer set search_path = ''
+as $$
+begin
+  if not public.is_admin() then
+    raise exception '회의록은 관리자만 지울 수 있습니다.' using errcode = '42501';
+  end if;
+  update public.meetings set deleted_at = coalesce(deleted_at, now()) where id = p_id;
+  if not found then raise exception '회의를 찾을 수 없습니다.'; end if;
+end $$;
+
+-- 회칙 저장: 의결한 안건을 함께 남긴다 (20270104 의 save_bylaws 를 바꿈)
+drop function if exists public.save_bylaws(text, text, date, text);
+create or replace function public.save_bylaws(p_title text, p_body text, p_effective_date date default null,
+                                              p_note text default null, p_agenda_id uuid default null)
+returns integer
+language plpgsql security definer set search_path = ''
+as $$
+declare v_version integer;
+begin
+  if not public.is_admin() then
+    raise exception '회칙은 관리자만 고칠 수 있습니다' using errcode = '42501';
+  end if;
+  if coalesce(btrim(p_title), '') = '' then raise exception '회칙 제목을 적어 주세요'; end if;
+  if coalesce(btrim(p_body), '') = '' then raise exception '회칙 내용이 비어 있습니다'; end if;
+  if p_agenda_id is not null and not exists (
+       select 1 from public.meeting_agendas a join public.meetings m on m.id = a.meeting_id
+        where a.id = p_agenda_id and a.deleted_at is null and m.deleted_at is null) then
+    raise exception '연결할 안건을 찾을 수 없습니다';
+  end if;
+  lock table public.bylaws_versions in share row exclusive mode;
+  select coalesce(max(version), 0) + 1 into v_version from public.bylaws_versions;
+  insert into public.bylaws_versions (version, title, body, effective_date, note, created_by, agenda_id)
+  values (v_version, btrim(p_title), p_body, p_effective_date, nullif(btrim(coalesce(p_note, '')), ''),
+          public.current_member_id(), p_agenda_id);
+  return v_version;
+end $$;
+
+revoke all on function public._int_or_null(text) from public, anon, authenticated;
+revoke all on function public.save_meeting(uuid, jsonb) from public, anon;
+revoke all on function public.delete_meeting(uuid) from public, anon;
+revoke all on function public.save_bylaws(text, text, date, text, uuid) from public, anon;
+grant execute on function public.save_meeting(uuid, jsonb) to authenticated;
+grant execute on function public.delete_meeting(uuid) to authenticated;
+grant execute on function public.save_bylaws(text, text, date, text, uuid) to authenticated;
+
+select '총회·회의록 설치 완료' as result;
 
 
 commit;

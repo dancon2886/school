@@ -40,11 +40,15 @@ drop trigger if exists zz_audit on public.bylaws_versions;
 create trigger zz_audit after insert or update or delete on public.bylaws_versions
   for each row execute function public.audit_row_change();
 
--- 새 판 저장 (관리자)
+-- 새 판 저장 (관리자). 20270107(총회·회의록)이 안건 연결을 더한 판으로 바꾼다 → 이미 있으면 그대로 둔다
+do $do$
+begin
+  if to_regprocedure('public.save_bylaws(text, text, date, text, uuid)') is null then
+    execute $sql$
 create or replace function public.save_bylaws(p_title text, p_body text, p_effective_date date default null, p_note text default null)
 returns integer
 language plpgsql security definer set search_path = ''
-as $$
+as $f$
 declare v_version integer;
 begin
   if not public.is_admin() then
@@ -57,7 +61,10 @@ begin
   insert into public.bylaws_versions (version, title, body, effective_date, note, created_by)
   values (v_version, btrim(p_title), p_body, p_effective_date, nullif(btrim(coalesce(p_note, '')), ''), public.current_member_id());
   return v_version;
-end $$;
+end $f$
+$sql$;
+  end if;
+end $do$;
 
 -- 판 내리기 / 되살리기 (관리자)
 create or replace function public.hide_bylaws_version(p_id uuid, p_hide boolean default true)
@@ -74,9 +81,14 @@ begin
   if not found then raise exception '회칙 판을 찾을 수 없습니다'; end if;
 end $$;
 
-revoke all on function public.save_bylaws(text, text, date, text) from public, anon;
 revoke all on function public.hide_bylaws_version(uuid, boolean) from public, anon;
-grant execute on function public.save_bylaws(text, text, date, text) to authenticated;
+do $do$
+begin
+  if to_regprocedure('public.save_bylaws(text, text, date, text)') is not null then
+    revoke all on function public.save_bylaws(text, text, date, text) from public, anon;
+    grant execute on function public.save_bylaws(text, text, date, text) to authenticated;
+  end if;
+end $do$;
 grant execute on function public.hide_bylaws_version(uuid, boolean) to authenticated;
 
 select '회칙 설치 완료' as result;

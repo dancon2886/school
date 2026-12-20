@@ -31,6 +31,8 @@ export interface Member {
   birth_lunar?: boolean
   /** 이번 달 생일로 회원들에게 알리기(업데이트 SQL 20270102 전에는 없음) */
   birthday_public?: boolean
+  /** 가입할 때 쓴 초대 링크(업데이트 SQL 20270105 이후) */
+  joined_invite_id?: string | null
 }
 
 /** get_member_directory() 결과: 연락처는 본인·관리자·감사에게만 값이 있음 */

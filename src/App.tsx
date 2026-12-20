@@ -32,6 +32,7 @@ import { MenuSettingsProvider } from './lib/menuSettings'
 import { MenuGate } from './components/MenuGate'
 import { HandoverPage } from './pages/HandoverPage'
 import { BylawsPage } from './pages/BylawsPage'
+import { MeetingsPage } from './pages/MeetingsPage'
 
 function FullScreenLoading() {
   return (
@@ -66,6 +67,8 @@ function AppRoutes() {
       {/* 로그인 없이 링크로 보는 내 회비(열쇠는 서버가 확인) */}
       <Route path="/d/:token" element={<DuesLinkPage />} />
       <Route path="/signup" element={<SignupPage />} />
+      {/* 회원 초대 링크 */}
+      <Route path="/join/:code" element={<SignupPage />} />
       <Route path="/reset-password" element={<ResetPasswordPage />} />
 
       <Route element={<RequireSession />}>
@@ -91,6 +94,7 @@ function AppRoutes() {
           <Route path="/reports" element={<MenuGate menuKey="reports"><ReportsPage /></MenuGate>} />
           <Route path="/handover" element={<HandoverPage />} />
           <Route path="/bylaws" element={<BylawsPage />} />
+          <Route path="/meetings" element={<MeetingsPage />} />
           {MENU.filter((m) => m.comingSoon).map((m) => (
             <Route key={m.path} path={m.path} element={<ComingSoonPage item={m} />} />
           ))}

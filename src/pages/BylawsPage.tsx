@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
 import { useOrg } from '../lib/org'
@@ -18,9 +19,29 @@ interface Version {
   created_by: string | null
   created_at: string
   deleted_at: string | null
+  agenda_id?: string | null
+  meeting_agendas?: AgendaRef | null
+}
+interface AgendaRef {
+  id: string
+  title: string
+  sort_order: number
+  votes_for: number | null
+  votes_against: number | null
+  votes_abstain: number | null
+  meeting_id: string
+  meetings: { id: string; title: string; held_on: string } | null
+}
+interface AgendaOption { id: string; label: string; note: string }
+
+const AGENDA_EMBED = '*, meeting_agendas(id, title, sort_order, votes_for, votes_against, votes_abstain, meeting_id, meetings(id, title, held_on))'
+
+function agendaText(a: AgendaRef): string {
+  const votes = [a.votes_for != null && `찬성 ${a.votes_for}`, a.votes_against != null && `반대 ${a.votes_against}`, a.votes_abstain != null && `기권 ${a.votes_abstain}`].filter(Boolean).join('·')
+  return `${a.meetings?.title ?? '회의'} 제${a.sort_order}호 안건 의결${votes ? `(${votes})` : ''}`
 }
 
-type Mode = { kind: 'view' } | { kind: 'template' } | { kind: 'edit'; title: string; body: string; note: string; effective: string }
+type Mode = { kind: 'view' } | { kind: 'template' } | { kind: 'edit'; title: string; body: string; note: string; effective: string; agendaId?: string }
 
 export function BylawsPage() {
   const { role } = useAuth()
@@ -33,10 +54,14 @@ export function BylawsPage() {
   const [error, setError] = useState<string | null>(null)
   const [info, setInfo] = useState<string | null>(null)
   const [mode, setMode] = useState<Mode>({ kind: 'view' })
-  const [selected, setSelected] = useState<string | null>(null)
+  const [params, setParams] = useSearchParams()
+  const [selected, setSelected] = useState<string | null>(params.get('v'))
 
   const load = useCallback(async () => {
-    const { data, error } = await supabase.from('bylaws_versions').select('*').order('version', { ascending: false })
+    // 총회·회의록(20270107) 전이면 안건 연결 없이 읽는다
+    let res = await supabase.from('bylaws_versions').select(AGENDA_EMBED).order('version', { ascending: false })
+    if (res.error && !/bylaws_versions/.test(res.error.message)) res = await supabase.from('bylaws_versions').select('*').order('version', { ascending: false })
+    const { data, error } = res
     setLoading(false)
     if (error) {
       if (/bylaws_versions/.test(error.message)) return setMissing(true)
@@ -45,6 +70,15 @@ export function BylawsPage() {
     setRows((data as Version[]) ?? [])
   }, [])
   useEffect(() => { void load() }, [load])
+
+  // 회의록의 「이 안건으로 회칙 고치기」에서 왔을 때
+  const fromAgenda = params.get('agenda')
+  useEffect(() => {
+    if (!fromAgenda || loading || !isAdmin) return
+    const cur = rows.find((r) => !r.deleted_at)
+    setMode({ kind: 'edit', title: cur?.title ?? `${org.org_name} 회칙`, body: cur?.body ?? '', note: '', effective: '', agendaId: fromAgenda })
+    setParams({}, { replace: true })
+  }, [fromAgenda, loading, isAdmin, rows, org.org_name, setParams])
 
   if (missing) {
     return <div className="page"><section className="card"><h3>📜 회칙</h3><p>업데이트 SQL(20270104) 실행 후 쓸 수 있습니다. 관리자 홈 화면 맨 위 노란 상자를 확인하세요.</p></section></div>
@@ -125,6 +159,7 @@ export function BylawsPage() {
           </div>
           <BylawsBody text={shown.body} />
           <p className="muted small no-print">{shown.note && `고친 이유: ${shown.note} · `}{formatDate(shown.created_at)} {nameOf(names, shown.created_by)} 저장</p>
+          {shown.meeting_agendas && <p className="small no-print">📋 <Link to={`/meetings?id=${shown.meeting_agendas.meeting_id}`}>{agendaText(shown.meeting_agendas)}</Link></p>}
           <div className="btn-row no-print">
             <button type="button" className="btn btn-ghost" onClick={print}>🖨️ 인쇄·PDF</button>
             <button type="button" className="btn btn-ghost" onClick={copy}>💬 글 복사</button>
@@ -144,9 +179,9 @@ export function BylawsPage() {
         </section>
       )}
 
-      {rows.length > 1 && (
+      {rows.length > 0 && (
         <section className="card no-print">
-          <h3>지난 판</h3>
+          <h3>📜 개정 이력</h3>
           <ul className="list">
             {rows.map((r) => (
               <li key={r.id} className="list-item list-item-wrap">
@@ -155,7 +190,7 @@ export function BylawsPage() {
                   {r.id === current?.id && <span className="badge">지금</span>}
                   {r.deleted_at && <span className="badge">내림</span>}
                 </button>
-                <span className="muted small">{r.note}</span>
+                <span className="muted small">{[r.note, r.meeting_agendas && agendaText(r.meeting_agendas)].filter(Boolean).join(' · ')}</span>
                 {isAdmin && <button type="button" className="btn btn-ghost btn-sm" onClick={() => toggleHide(r)}>{r.deleted_at ? '되살리기' : '내리기'}</button>}
               </li>
             ))}
@@ -168,7 +203,7 @@ export function BylawsPage() {
 }
 
 function Editor({ initial, nextVersion, onCancel, onSaved }: {
-  initial: { title: string; body: string; note: string; effective: string }
+  initial: { title: string; body: string; note: string; effective: string; agendaId?: string }
   nextVersion: number
   onCancel: () => void
   onSaved: (version: number) => void
@@ -177,15 +212,34 @@ function Editor({ initial, nextVersion, onCancel, onSaved }: {
   const [body, setBody] = useState(initial.body)
   const [note, setNote] = useState(initial.note)
   const [effective, setEffective] = useState(initial.effective)
+  const [agendaId, setAgendaId] = useState(initial.agendaId ?? '')
+  const [agendas, setAgendas] = useState<AgendaOption[]>([])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    // 가결된 안건 중에서 고를 수 있게 (총회·회의록 설치 전이면 조용히 건너뜀)
+    void supabase.from('meeting_agendas')
+      .select('id, title, sort_order, votes_for, votes_against, votes_abstain, meeting_id, meetings!inner(id, title, held_on, status)')
+      .eq('result', 'approved').is('deleted_at', null).order('created_at', { ascending: false }).limit(30)
+      .then(({ data, error }) => {
+        if (error || !data) return
+        const opts = (data as unknown as AgendaRef[]).map((a) => ({ id: a.id, label: `${a.meetings?.title ?? ''} 제${a.sort_order}호 ${a.title}`, note: agendaText(a) }))
+        setAgendas(opts)
+        const pre = opts.find((o) => o.id === initial.agendaId)
+        if (pre) setNote((n) => n || pre.note)
+      })
+  }, [initial.agendaId])
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault()
     if (!confirm(`${nextVersion}판으로 저장할까요? 회원 모두에게 바로 보입니다.`)) return
     setBusy(true)
     setError(null)
-    const { data, error } = await supabase.rpc('save_bylaws', { p_title: title, p_body: body, p_effective_date: effective || null, p_note: note || null })
+    const { data, error } = await supabase.rpc('save_bylaws', {
+      p_title: title, p_body: body, p_effective_date: effective || null, p_note: note || null,
+      ...(agendaId ? { p_agenda_id: agendaId } : {}),
+    })
     setBusy(false)
     if (error) return setError(errorMessage(error))
     onSaved(data as number)
@@ -204,6 +258,15 @@ function Editor({ initial, nextVersion, onCancel, onSaved }: {
         <label className="field"><span>시행일 (선택)</span><input type="date" value={effective} onChange={(e) => setEffective(e.target.value)} /></label>
         <label className="field"><span>고친 이유 (선택)</span><input value={note} maxLength={500} placeholder="예: 2027년 정기총회 의결" onChange={(e) => setNote(e.target.value)} /></label>
       </div>
+      {agendas.length > 0 && (
+        <label className="field"><span>의결한 회의 안건 (선택)</span>
+          <select value={agendaId} onChange={(e) => { setAgendaId(e.target.value); const o = agendas.find((x) => x.id === e.target.value); if (o && !note) setNote(o.note) }}>
+            <option value="">연결 안 함</option>
+            {agendas.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
+          </select>
+          <small className="muted">고르면 개정 이력에 「어느 총회에서 몇 표로 의결」했는지 남습니다.</small>
+        </label>
+      )}
       <div className="btn-row">
         <button className="btn btn-primary" disabled={busy}>{busy ? '저장 중…' : `${nextVersion}판으로 저장`}</button>
         <button type="button" className="btn btn-ghost" onClick={onCancel}>취소</button>

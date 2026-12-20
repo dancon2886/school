@@ -139,6 +139,25 @@ const UPDATES: Update[] = [
     done: '회칙 설치 완료',
     probe: async () => !(await supabase.from('bylaws_versions').select('id').limit(1)).error,
   },
+  {
+    file: '20270105000100_member_invites.sql',
+    what: '회원 초대 링크·QR',
+    done: '회원 초대 링크 설치 완료',
+    probe: async () => !missingFn((await supabase.rpc('get_member_invite', { p_code: 'x' })).error),
+  },
+  {
+    file: '20270106000100_event_fee_settlement.sql',
+    what: '비정기 모임 참석비 자동 정산',
+    done: '참석비 정산 설치 완료',
+    // 없는 행사로 부르면 "찾을 수 없습니다"만 돌아온다
+    probe: async () => !missingFn((await supabase.rpc('get_event_settlement', { p_event: ZERO })).error),
+  },
+  {
+    file: '20270107000100_meetings.sql',
+    what: '총회 안건·회의록 (회칙 개정 이력 연결)',
+    done: '총회·회의록 설치 완료',
+    probe: async () => !(await supabase.from('meetings').select('id').limit(1)).error,
+  },
 ]
 
 /** 관리자 홈 화면: 아직 실행하지 않은 업데이트 SQL 안내 (휴대폰에서도 「복사 → 붙여넣기 → Run」 한 번이면 끝) */

@@ -1,5 +1,5 @@
-import { useState, type FormEvent } from 'react'
-import { Link, Navigate } from 'react-router-dom'
+import { useEffect, useState, type FormEvent } from 'react'
+import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useOrg } from '../lib/org'
 import { useAuth } from '../lib/auth'
@@ -14,9 +14,30 @@ type Mode = 'id' | 'email'
 /** 아이디 가입이 막혔을 때(= Supabase 'Confirm email' 이 켜져 있을 때) 나는 오류 */
 const ID_BLOCKED = /confirmation|sending|invalid|not authorized|Email address/i
 
+interface InviteInfo { valid: boolean; org_name?: string; auto_approve?: boolean }
+
+/** /join/초대코드 또는 /signup?invite=초대코드 */
+function useInvite(): { code: string | null; info: InviteInfo | null } {
+  const { code: pathCode } = useParams()
+  const [params] = useSearchParams()
+  const raw = pathCode ?? params.get('invite')
+  const code = raw && /^[A-Za-z0-9]{8,32}$/.test(raw) ? raw.toLowerCase() : null
+  const [info, setInfo] = useState<InviteInfo | null>(null)
+  useEffect(() => {
+    if (!code) return
+    void supabase.rpc('get_member_invite', { p_code: code }).then(({ data, error }) => {
+      // 업데이트 SQL 전이면 함수가 없다: 초대 없이 평소처럼 가입
+      setInfo(error ? { valid: false } : (data as InviteInfo))
+    })
+  }, [code])
+  return { code, info }
+}
+
 export function SignupPage() {
   const { session, loading } = useAuth()
   const org = useOrg()
+  const invite = useInvite()
+  const autoApprove = !!(invite.info?.valid && invite.info.auto_approve)
   const [form, setForm] = useState({
     login_id: '', email: '', password: '', password2: '', name: '', cohort: '', class_name: '', phone: '',
   })
@@ -68,6 +89,8 @@ export function SignupPage() {
           birth_month: bd.birth_month ? String(bd.birth_month) : '',
           birth_day: bd.birth_day ? String(bd.birth_day) : '',
           birth_lunar: bd.birth_lunar,
+          // 초대 링크(서버가 코드를 다시 확인한다. 끊겼거나 만료면 그냥 승인 대기)
+          ...(invite.code ? { invite_code: invite.code } : {}),
         },
       },
     })
@@ -107,9 +130,14 @@ export function SignupPage() {
     <div className="auth-screen">
       <form className="card auth-card" onSubmit={onSubmit}>
         <div className="auth-brand">
-          <h1>{org.org_name} 회원가입</h1>
-          <p className="muted">가입 후 관리자 승인을 거쳐 이용할 수 있습니다.</p>
+          <h1>{invite.info?.org_name || org.org_name} 회원가입</h1>
+          <p className="muted">{autoApprove ? '가입하면 바로 이용할 수 있습니다.' : '가입 후 관리자 승인을 거쳐 이용할 수 있습니다.'}</p>
         </div>
+        {invite.code && invite.info && (
+          invite.info.valid
+            ? <div className="alert alert-info invite-banner">📨 <b>초대 링크</b>로 가입합니다. {autoApprove ? '운영진 승인 없이 바로 쓸 수 있어요.' : '가입하면 운영진이 확인한 뒤 쓸 수 있어요.'} 아이디·비밀번호·이름만 넣으면 됩니다.</div>
+            : <div className="alert alert-warn">이 초대 링크는 끊겼거나 기한이 지났습니다. 가입은 그대로 할 수 있고, 운영진이 확인한 뒤 쓸 수 있습니다.</div>
+        )}
         {error && <div className="alert alert-error">{error}</div>}
 
         <KakaoButton label="카카오로 간편 가입" onError={setError} />
