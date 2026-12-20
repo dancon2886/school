@@ -15,7 +15,11 @@ export interface OrgSettings {
   group2_label: string | null
   /** 아직 고르지 않은 회원에게 큰 글씨를 기본으로(업데이트 SQL 전에는 없음) */
   big_text_default?: boolean
+  /** 메인 화면 전체 미납 현황: off(끔) / masked(이름 가림) / full(이름 그대로). 업데이트 SQL 20261231 전에는 없음 */
+  unpaid_board?: UnpaidBoardMode
 }
+
+export type UnpaidBoardMode = 'off' | 'masked' | 'full'
 
 export const ORG_TYPE_LABEL: Record<OrgType, string> = {
   alumni: '동창회·동문회',
@@ -82,6 +86,7 @@ export function OrgProvider({ children }: { children: ReactNode }) {
       org_name: d.org_name, org_type: d.org_type, member_word: d.member_word,
       group1_label: d.group1_label, group1_required: d.group1_required, group2_label: d.group2_label,
       big_text_default: d.big_text_default,
+      unpaid_board: d.unpaid_board,
     })
   }, [])
 

@@ -107,9 +107,15 @@ const UPDATES: Update[] = [
     // 잘못된 연도로 부르면 "연도가 올바르지 않습니다"만 돌아온다
     probe: async () => !missingFn((await supabase.rpc('get_year_settlement', { p_year: 1 })).error),
   },
+  {
+    file: '20261231000100_unpaid_board.sql',
+    what: '메인 화면 전체 미납 현황',
+    done: '미납 현황 설치 완료',
+    probe: async () => !missingFn((await supabase.rpc('get_unpaid_board')).error),
+  },
 ]
 
-/** 관리자 대시보드: 아직 실행하지 않은 업데이트 SQL 안내 (휴대폰에서도 「복사 → 붙여넣기 → Run」 한 번이면 끝) */
+/** 관리자 홈 화면: 아직 실행하지 않은 업데이트 SQL 안내 (휴대폰에서도 「복사 → 붙여넣기 → Run」 한 번이면 끝) */
 export function SetupCheck() {
   const [missing, setMissing] = useState<Update[]>([])
   const [sql, setSql] = useState<string | null>(null)

@@ -657,3 +657,7 @@ html.big-text .stat-label { color: var(--text); }
   body.print-year-report .page > *:not(.year-settlement) { display: none !important; }
   body.print-year-report .year-settlement { border: 0; padding: 0; }
 }
+
+/* 메인 화면 전체 미납 현황 */
+.unpaid-board .list-item.is-me { background: var(--brand-soft); border-radius: 8px; padding-left: 6px; padding-right: 6px; }
+.unpaid-board .money.expense { color: #b42318; font-weight: 700; }

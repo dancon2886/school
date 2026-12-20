@@ -63,6 +63,6 @@ export function useDisplay(): DisplayValue {
 
 /** 큰 글씨일 때 쓰는 쉬운 말 */
 export const EASY_MENU_LABEL: Record<string, string> = {
-  '/': '처음 화면',
+  '/': '홈',
   '/suggestions': '건의·문의',
 }

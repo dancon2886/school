@@ -325,7 +325,7 @@ function TypeForm({ nextOrder, onCancel, onSaved }: { nextOrder: number; onCance
     setBusy(false)
     if (error) {
       return setError(/billing_cycle/.test(error.message)
-        ? '회비 종류를 추가하려면 Supabase 에 업데이트 SQL(20261220000100_monthly_dues_and_reports.sql)을 먼저 실행해야 합니다. 대시보드의 안내를 따라 주세요.'
+        ? '회비 종류를 추가하려면 Supabase 에 업데이트 SQL(20261220000100_monthly_dues_and_reports.sql)을 먼저 실행해야 합니다. 홈 화면 맨 위 안내를 따라 주세요.'
         : errorMessage(error))
     }
     onSaved()

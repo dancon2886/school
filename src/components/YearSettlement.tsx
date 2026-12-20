@@ -97,7 +97,7 @@ export function YearSettlement({ year }: { year: number }) {
     setBusy(false)
     if (error) {
       return setError(/get_year_settlement|schema cache|Could not find/i.test(error.message)
-        ? '올해 결산은 업데이트 SQL(20261230) 실행 후 쓸 수 있습니다. 관리자 대시보드의 노란 상자를 확인하세요.'
+        ? '올해 결산은 업데이트 SQL(20261230) 실행 후 쓸 수 있습니다. 홈 화면 맨 위 노란 상자를 확인하세요.'
         : errorMessage(error))
     }
     setData(data as Settlement)

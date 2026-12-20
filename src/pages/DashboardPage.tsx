@@ -1,3 +1,4 @@
+import { UnpaidBoard } from '../components/UnpaidBoard'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
@@ -167,6 +168,8 @@ export function DashboardPage() {
           </Link>
         )}
       </div>}
+
+      <UnpaidBoard />
 
       {!big && <div className="two-col">
         <section className="card">

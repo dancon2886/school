@@ -16,7 +16,7 @@ export interface MenuItem {
 }
 
 export const MENU: MenuItem[] = [
-  { path: '/', label: '대시보드', icon: '🏠' },
+  { path: '/', label: '홈', icon: '🏠' },
   { path: '/members', key: 'members', label: '회원', icon: '👥' },
   { path: '/dues', key: 'dues', label: '회비', icon: '💳' },
   { path: '/finance', key: 'finance', label: '수입·지출', icon: '📒' },

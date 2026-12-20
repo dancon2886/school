@@ -3,7 +3,7 @@ import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
 import { hasPermission } from '../lib/roles'
 import { errorMessage } from '../lib/format'
-import { ORG_PRESETS, ORG_TYPE_LABEL, useOrg, type OrgSettings, type OrgType } from '../lib/org'
+import { ORG_PRESETS, ORG_TYPE_LABEL, useOrg, type OrgSettings, type OrgType, type UnpaidBoardMode } from '../lib/org'
 
 /**
  * 모임 정보: 모임 이름·종류, 회원 호칭, 회원 구분 항목(기수·반 등) 이름.
@@ -22,8 +22,9 @@ export function OrgSettingsForm() {
       org_name: org.org_name, org_type: org.org_type, member_word: org.member_word,
       group1_label: org.group1_label, group1_required: org.group1_required, group2_label: org.group2_label,
       big_text_default: org.big_text_default,
+      unpaid_board: org.unpaid_board,
     })
-  }, [org.org_name, org.org_type, org.member_word, org.group1_label, org.group1_required, org.group2_label, org.big_text_default])
+  }, [org.org_name, org.org_type, org.member_word, org.group1_label, org.group1_required, org.group2_label, org.big_text_default, org.unpaid_board])
 
   function pickType(t: OrgType) {
     const p = ORG_PRESETS[t]
@@ -44,6 +45,8 @@ export function OrgSettingsForm() {
       group2_label: f.group2_label?.trim() || null,
       // 업데이트 SQL(20261223) 전에는 이 칸이 없으므로 보내지 않는다
       ...(org.big_text_default === undefined ? {} : { big_text_default: !!f.big_text_default }),
+      // 업데이트 SQL(20261231) 전에는 이 칸이 없으므로 보내지 않는다
+      ...(org.unpaid_board === undefined ? {} : { unpaid_board: f.unpaid_board ?? 'off' }),
     }).eq('id', true)
     setBusy(false)
     if (error) return setMsg({ ok: false, text: errorMessage(error) })
@@ -55,7 +58,7 @@ export function OrgSettingsForm() {
     return (
       <section className="card">
         <h3>모임 정보</h3>
-        <p>이 기능을 쓰려면 Supabase 에 업데이트 SQL(<code>20261221000100_org_settings.sql</code>)을 실행해야 합니다. 대시보드 맨 위 안내를 따라 주세요.</p>
+        <p>이 기능을 쓰려면 Supabase 에 업데이트 SQL(<code>20261221000100_org_settings.sql</code>)을 실행해야 합니다. 홈 화면 맨 위 안내를 따라 주세요.</p>
       </section>
     )
   }
@@ -114,6 +117,21 @@ export function OrgSettingsForm() {
           <span className="muted small"> — 어르신이 많은 모임에 좋습니다. 회원마다 「가+」 버튼으로 다시 바꿀 수 있습니다.
             {org.big_text_default === undefined && ' (업데이트 SQL 20261223 실행 후 사용 가능)'}</span>
         </span>
+      </label>
+
+      <label className="field">
+        <span>홈 화면에 <b>전체 회비 미납 현황</b>(이름·금액) 보여 주기</span>
+        <select value={f.unpaid_board ?? 'off'} disabled={!isAdmin || org.unpaid_board === undefined}
+          onChange={(e) => setF({ ...f, unpaid_board: e.target.value as UnpaidBoardMode })}>
+          <option value="off">보여 주지 않음</option>
+          <option value="masked">이름을 가려서 보여 주기 (예: 홍*동)</option>
+          <option value="full">이름 그대로 보여 주기</option>
+        </select>
+        <small className="muted">
+          켜면 모든 회원의 홈 화면에 미납한 사람과 금액이 나옵니다. 운영진은 언제나 이름 그대로 봅니다.
+          「회비」 메뉴를 운영진 전용으로 해 두면 일반회원에게는 보이지 않습니다.
+          {org.unpaid_board === undefined && ' (업데이트 SQL 20261231 실행 후 사용 가능)'}
+        </small>
       </label>
 
       <div className="org-preview">

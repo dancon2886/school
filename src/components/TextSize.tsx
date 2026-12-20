@@ -55,7 +55,7 @@ export function TextSizeSetting() {
         <button type="button" className={`choice ${!big ? 'active' : ''}`} aria-pressed={!big} onClick={() => setBig(false)}>보통 글씨</button>
         <button type="button" className={`choice ${big ? 'active' : ''}`} aria-pressed={big} onClick={() => setBig(true)}>큰 글씨 (어르신 모드)</button>
       </div>
-      <p className="muted small">큰 글씨로 하면 글씨와 버튼이 커지고, 처음 화면이 큰 버튼 몇 개로 간단해집니다. 이 휴대폰에만 적용됩니다.</p>
+      <p className="muted small">큰 글씨로 하면 글씨와 버튼이 커지고, 홈 화면이 큰 버튼 몇 개로 간단해집니다. 이 휴대폰에만 적용됩니다.</p>
     </section>
   )
 }
