@@ -8,6 +8,8 @@ export interface DuesType {
   is_active: boolean
   /** 업데이트 SQL 적용 전에는 없을 수 있음 */
   billing_cycle?: BillingCycle
+  /** 매월 1일 자동 부과(업데이트 SQL 20270110 전에는 없음) */
+  auto_monthly?: boolean
 }
 
 export type BillingCycle = 'yearly' | 'monthly' | 'once'

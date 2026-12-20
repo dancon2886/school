@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useAutoMonthlyDues } from '../lib/autoDues'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useOrg } from '../lib/org'
@@ -20,6 +21,7 @@ export function Layout() {
   const current = MENU.find((m) => m.path === location.pathname || (m.path !== '/' && location.pathname.startsWith(m.path + '/')))
   const title = (current && label(current)) ?? (location.pathname === '/me' ? '내 정보' : location.pathname === '/menu' ? '전체 메뉴' : location.pathname === '/notifications' ? '알림' : location.pathname === '/handover' ? '운영진 넘겨주기' : org.org_name)
   const unread = useUnreadCount(member?.id, location.pathname)
+  useAutoMonthlyDues(member?.id)
 
   return (
     <div className="app-shell">

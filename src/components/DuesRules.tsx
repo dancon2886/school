@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { supabase } from '../lib/supabase'
+import { DUES_CHANGED } from '../lib/autoDues'
 import { useAuth } from '../lib/auth'
 import { hasPermission } from '../lib/roles'
 import { errorMessage, formatDate, formatDateTime, formatWon } from '../lib/format'
@@ -107,6 +108,26 @@ export function DuesRules() {
     void load()
   }
 
+  async function toggleAuto(t: DuesType, pol: DuesPolicy | null) {
+    const on = !t.auto_monthly
+    if (on && !confirm(`매월 1일에 ${t.name}을(를) 승인된 회원 모두에게 자동으로 부과할까요?\n이번 달 회비가 아직 없는 회원에게는 지금 바로 부과합니다.${pol || year !== currentYear() ? '' : `\n(${year}년 금액을 먼저 정해야 부과됩니다)`}`)) return
+    setError(null)
+    setInfo(null)
+    const { error } = await supabase.from('dues_types').update({ auto_monthly: on }).eq('id', t.id)
+    if (error) return setError(/auto_monthly/.test(error.message) ? '이 기능을 쓰려면 업데이트 SQL(20270110000100_auto_monthly_dues.sql)을 실행해야 합니다.' : errorMessage(error))
+    if (on) {
+      const { data, error: runErr } = await supabase.rpc('ensure_auto_monthly_dues')
+      if (runErr) setError(errorMessage(runErr))
+      else {
+        setInfo(`자동 부과를 켰습니다. 이제 매달 1일에 ${t.name}이(가) 자동으로 부과됩니다.${data ? ` (이번 달 ${data}건을 지금 부과했습니다)` : ''}`)
+        if (data) window.dispatchEvent(new Event(DUES_CHANGED))
+      }
+    } else {
+      setInfo(`${t.name} 자동 부과를 껐습니다. 이미 부과된 회비는 그대로 남습니다.`)
+    }
+    void load()
+  }
+
   async function toggleActive(t: DuesType) {
     const { error } = await supabase.from('dues_types').update({ is_active: !t.is_active }).eq('id', t.id)
     if (error) return setError(errorMessage(error))
@@ -167,6 +188,25 @@ export function DuesRules() {
                   <> · 부과된 달: {monthRanges(st.months)}</>
                 )}
               </p>
+            )}
+
+            {cycleOf(t) === 'monthly' && (
+              <div className={`auto-dues ${t.auto_monthly ? 'is-on' : ''}`}>
+                <label className="checkbox">
+                  <input type="checkbox" checked={!!t.auto_monthly} disabled={!isAdmin || t.auto_monthly === undefined || !t.is_active}
+                    onChange={() => toggleAuto(t, pol)} />
+                  <span>
+                    <b>매월 1일 자동 부과</b>
+                    <span className="muted small">
+                      {t.auto_monthly === undefined
+                        ? '업데이트 SQL(20270110)을 실행하면 쓸 수 있어요.'
+                        : t.auto_monthly
+                          ? '매달 1일에 그달 회비가 승인 회원에게 자동으로 생겨요. 새해에는 작년 금액을 이어서 써요.'
+                          : '켜 두면 매달 「부과하기」를 누르지 않아도 1일에 그달 회비가 생겨요.'}
+                    </span>
+                  </span>
+                </label>
+              </div>
             )}
 
             {assessing === t.id && pol ? (

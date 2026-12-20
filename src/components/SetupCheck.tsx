@@ -170,6 +170,12 @@ const UPDATES: Update[] = [
     done: '전체 백업 설치 완료',
     probe: async () => !(await supabase.from('org_private_settings').select('last_backup_at').limit(1)).error,
   },
+  {
+    file: '20270110000100_auto_monthly_dues.sql',
+    what: '월회비 매월 1일 자동 부과',
+    done: '월회비 자동 부과 설치 완료',
+    probe: async () => !(await supabase.from('dues_types').select('auto_monthly').limit(1)).error,
+  },
 ]
 
 /** 관리자 홈 화면: 아직 실행하지 않은 업데이트 SQL 안내 (휴대폰에서도 「복사 → 붙여넣기 → Run」 한 번이면 끝) */

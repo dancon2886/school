@@ -202,7 +202,8 @@ async function checkMonthlyDues(): Promise<string[]> {
         .eq('dues_type_id', t.id).eq('fiscal_year', y).eq('period_label', label).is('deleted_at', null),
     ])
     if (!policies && !anyPolicy) todo.push(`${y}년 ${t.name} 금액을 아직 정하지 않았어요.`)
-    else if (!assessed) todo.push(`${m}월 ${t.name}을(를) 아직 회원에게 부과하지 않았어요.`)
+    // 자동 부과가 켜져 있으면 앱을 열 때 채워지므로 알리지 않는다
+    else if (!assessed && !t.auto_monthly) todo.push(`${m}월 ${t.name}을(를) 아직 부과하지 않았어요. 「매월 1일 자동 부과」를 켜 두면 편해요.`)
   }
   return todo
 }

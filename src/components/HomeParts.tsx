@@ -7,6 +7,7 @@ import {
   type Assessment, type DuesType,
 } from '../lib/dues'
 import { useBackupDue } from './Backup'
+import { DUES_CHANGED } from '../lib/autoDues'
 
 /* =========================================================
    홈 화면 조각들
@@ -97,6 +98,13 @@ export function DuesStampCard({ memberId }: { memberId: string }) {
   const [owed, setOwed] = useState<Assessment[]>([])
   const [types, setTypes] = useState<DuesType[]>([])
 
+  const [reload, setReload] = useState(0)
+  useEffect(() => {
+    const on = () => setReload((n) => n + 1)
+    window.addEventListener(DUES_CHANGED, on)
+    return () => window.removeEventListener(DUES_CHANGED, on)
+  }, [])
+
   useEffect(() => {
     let alive = true
     void Promise.all([
@@ -114,7 +122,7 @@ export function DuesStampCard({ memberId }: { memberId: string }) {
     return () => {
       alive = false
     }
-  }, [memberId, year])
+  }, [memberId, year, reload])
 
   const typeName = (id: string) => types.find((t) => t.id === id)?.name ?? '회비'
   const owedTotal = owed.reduce((s, a) => s + dueNow(a), 0)

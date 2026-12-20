@@ -922,3 +922,10 @@ html.big-text .ms-cell { font-size: 0.8rem; }
 .is-past .meet-date { background: #8a93a6; }
 .link-status-amount { font-family: var(--display); font-weight: 700; }
 .link-card .stamp-board { margin-bottom: 4px; }
+
+/* 월회비 자동 부과 스위치 */
+.auto-dues { margin: 10px 0 12px; padding: 10px 12px; border-radius: 12px; background: var(--bg); border: 1px solid var(--line); }
+.auto-dues.is-on { background: var(--brand-soft); border-color: #c9d8f0; }
+.auto-dues .checkbox { align-items: flex-start; }
+.auto-dues .checkbox input { margin-top: 3px; }
+.auto-dues .checkbox > span > span { display: block; margin-top: 2px; }
