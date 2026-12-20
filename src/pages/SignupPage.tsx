@@ -68,7 +68,7 @@ export function SignupPage() {
         return setError(`「${loginId}」는 이미 누가 쓰는 아이디입니다. 다른 아이디를 정하세요.`)
       }
       if (mode === 'id' && ID_BLOCKED.test(error.message)) {
-        return setError('아직 아이디 가입이 켜져 있지 않습니다. 「이메일로 가입」을 쓰거나 운영진에게 알려주세요. (운영진: Supabase에서 Confirm email 끄기)')
+        return setError(`아직 아이디 가입이 켜져 있지 않습니다. 「이메일로 가입」을 쓰거나 운영진에게 알려주세요. (운영진: Supabase에서 Confirm email 끄기) [${error.message}]`)
       }
       return setError(errorMessage(error))
     }
