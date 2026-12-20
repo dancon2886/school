@@ -661,3 +661,35 @@ html.big-text .stat-label { color: var(--text); }
 /* 메인 화면 전체 미납 현황 */
 .unpaid-board .list-item.is-me { background: var(--brand-soft); border-radius: 8px; padding-left: 6px; padding-right: 6px; }
 .unpaid-board .money.expense { color: #b42318; font-weight: 700; }
+
+/* 이번 달 생일 */
+.birthday-board .list-item.is-today { background: #fff4e5; border-radius: 8px; padding-left: 6px; padding-right: 6px; }
+.today-badge { color: #c2410c; }
+.birthday-hello { display: flex; gap: 12px; align-items: center; background: linear-gradient(135deg, #fff4e5, #ffe9f0); border-color: #f7c9a8; }
+.birthday-hello-icon { font-size: 2.2rem; line-height: 1; }
+.birthday-hello p { margin: 2px 0 0; }
+
+/* 운영진 넘겨주기 */
+.handover-received { border: 2px solid var(--brand); }
+.handover-sheet h4 { margin: 14px 0 6px; font-size: 0.95rem; }
+.handover-sheet .table th { white-space: normal; }
+.handover-sheet .table td.money { text-align: right; }
+.handover-note { white-space: pre-wrap; background: var(--bg, #f7f7f8); border-radius: 8px; padding: 10px 12px; margin: 0 0 8px; }
+
+/* 회칙 */
+.grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 0 14px; }
+.link-button { background: none; border: 0; padding: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; display: inline-flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.link-button b { color: var(--brand); text-decoration: underline; }
+.bylaws-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+.bylaws-body { line-height: 1.7; font-size: 0.97rem; word-break: keep-all; }
+.bylaws-body p { margin: 0 0 4px; }
+.bylaws-title { text-align: center; font-size: 1.2rem; margin: 4px 0 14px; }
+.bylaws-chapter { margin: 18px 0 8px; font-size: 1.02rem; color: var(--brand); }
+.bylaws-article { margin-top: 8px !important; }
+.bylaws-item { padding-left: 1.1em; text-indent: -0.2em; }
+.bylaws-editor { font-family: inherit; line-height: 1.6; }
+@media print {
+  body.print-bylaws .page > *:not(.bylaws-doc) { display: none !important; }
+  body.print-bylaws .bylaws-doc { border: 0; padding: 0; box-shadow: none; }
+  body.print-bylaws .bylaws-head { display: none; }
+}

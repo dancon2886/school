@@ -1,7 +1,7 @@
 import type { OrgSettings } from './org'
 
 /** 개인정보 수집·이용 동의서 버전. 내용을 바꾸면 버전도 올려주세요(가입 시 DB 에 기록됨). */
-export const PRIVACY_CONSENT_VERSION = 'v3-2026-12'
+export const PRIVACY_CONSENT_VERSION = 'v4-2026-12'
 
 /** 동의서 내용. 모임 이름·회원 호칭·회원 구분 항목은 [관리자 설정 > 모임 정보]를 따른다 */
 export function privacyConsentItems(
@@ -31,7 +31,7 @@ export function privacyConsentItems(
     {
       title: '공개 범위',
       body:
-        `${shown.join('·')}은 승인된 회원에게 보입니다. 연락처·생일·계좌번호는 본인과 운영진(관리자·감사)만 볼 수 있으며, ` +
+        `${shown.join('·')}은 승인된 회원에게 보이고, 생일(월·일)은 홈 화면 「이번 달 생일」로 보일 수 있습니다(내 정보에서 끌 수 있음). 연락처·계좌번호·태어난 해는 본인과 운영진(관리자·감사)만 볼 수 있으며, ` +
         '수입·지출 내역의 입금자명은 다른 회원에게 마스킹(예: 홍*동)되어 보입니다.',
     },
     { title: '동의를 거부할 권리', body: '동의를 거부할 수 있으나, 거부하면 회원가입을 할 수 없습니다.' },

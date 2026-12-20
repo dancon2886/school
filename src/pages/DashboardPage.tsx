@@ -1,3 +1,5 @@
+import { BirthdayBoard } from '../components/BirthdayBoard'
+import { HandoverNotice } from './HandoverPage'
 import { UnpaidBoard } from '../components/UnpaidBoard'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
@@ -169,6 +171,8 @@ export function DashboardPage() {
         )}
       </div>}
 
+      <HandoverNotice />
+      <BirthdayBoard />
       <UnpaidBoard />
 
       {!big && <div className="two-col">

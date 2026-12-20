@@ -17,6 +17,10 @@ export interface OrgSettings {
   big_text_default?: boolean
   /** 메인 화면 전체 미납 현황: off(끔) / masked(이름 가림) / full(이름 그대로). 업데이트 SQL 20261231 전에는 없음 */
   unpaid_board?: UnpaidBoardMode
+  /** 영수증 사진 회원 공개(업데이트 SQL 20270101 전에는 없음) */
+  receipts_public?: boolean
+  /** 홈 화면 이번 달 생일(업데이트 SQL 20270102 전에는 없음) */
+  birthday_board?: boolean
 }
 
 export type UnpaidBoardMode = 'off' | 'masked' | 'full'
@@ -87,6 +91,8 @@ export function OrgProvider({ children }: { children: ReactNode }) {
       group1_label: d.group1_label, group1_required: d.group1_required, group2_label: d.group2_label,
       big_text_default: d.big_text_default,
       unpaid_board: d.unpaid_board,
+      receipts_public: d.receipts_public,
+      birthday_board: d.birthday_board,
     })
   }, [])
 

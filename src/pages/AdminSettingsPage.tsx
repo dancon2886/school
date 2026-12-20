@@ -3,7 +3,7 @@ import { monthText } from '../lib/dues'
 import { accountText, isIdEmail } from '../lib/loginId'
 import { birthdayText } from '../components/BirthdayInput'
 import { useCallback, useEffect, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
 import { hasPermission, ROLE_DESCRIPTION, ROLE_LABEL } from '../lib/roles'
@@ -257,6 +257,7 @@ function RolesTab() {
           ))}
         </dl>
         {!canAssign && <p className="muted small">역할 지정은 최고관리자만 할 수 있습니다.</p>}
+        <p className="small">🤝 임기 교대라면 <Link to="/handover">운영진 넘겨주기</Link>를 쓰세요. 인수인계서가 같이 가고, 받는 분이 확인하면 역할이 바뀝니다.</p>
       </section>
 
       {error && <div className="alert alert-error">{error}</div>}

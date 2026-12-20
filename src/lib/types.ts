@@ -29,6 +29,8 @@ export interface Member {
   birth_month?: number | null
   birth_day?: number | null
   birth_lunar?: boolean
+  /** 이번 달 생일로 회원들에게 알리기(업데이트 SQL 20270102 전에는 없음) */
+  birthday_public?: boolean
 }
 
 /** get_member_directory() 결과: 연락처는 본인·관리자·감사에게만 값이 있음 */

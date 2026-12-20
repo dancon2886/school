@@ -37,10 +37,16 @@ select pg_temp.check((select receipt_count = 2 and receipt_total = 50000 from ge
 select pg_temp.check((select receipt_count = 0 and receipt_total is null from get_transactions_public() where id = (select id from t where k='y')), 'no receipt');
 
 select pg_temp.login('gina@x.com');
-select pg_temp.check((select count(*) from transaction_receipts) = 0, 'member cannot see receipt rows');
+-- 20270101 이후에는 '영수증 공개'가 꺼져 있을 때만 회원에게 숨김
+reset role;
+update org_settings set receipts_public = false where id;
+select pg_temp.login('gina@x.com');
+select pg_temp.check((select count(*) from transaction_receipts) = 0, 'member cannot see receipt rows when not public');
 select pg_temp.check((select receipt_count from get_transactions_public() where id = (select id from t where k='x')) = 2, 'member sees receipt count');
 select pg_temp.expect_error($$insert into transaction_receipts (transaction_id, storage_path) values ((select id from t where k='y'), 'txn/' || (select id from t where k='y') || '/m.jpg')$$, 'member cannot upload');
 
+reset role;
+update org_settings set receipts_public = true where id;
 select pg_temp.login('carol@x.com');
 select pg_temp.check((select count(*) from transaction_receipts where transaction_id = (select id from t where k='x')) = 2, 'auditor sees receipts');
 update transaction_receipts set amount = 1 where storage_path like '%/a.jpg';

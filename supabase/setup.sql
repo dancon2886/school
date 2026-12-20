@@ -3,7 +3,7 @@
 -- 자동 생성 파일입니다(npm run db:bundle). 직접 고치지 말고 supabase/migrations/ 를 고치세요.
 -- 사용법: Supabase 대시보드 > SQL Editor > New query 에 전체를 붙여넣고 Run.
 -- 전체가 하나의 트랜잭션으로 실행되므로, 중간에 오류가 나면 아무것도 적용되지 않습니다.
--- 포함 파일: 20261217000100_types_and_tables.sql, 20261217000200_helpers_and_triggers.sql, 20261217000300_rls_policies.sql, 20261217000400_auth_and_rpc.sql, 20261217000500_storage.sql, 20261217000600_seed.sql, 20261218000100_menu_visibility.sql, 20261219000100_dues_and_bank_import.sql, 20261220000100_monthly_dues_and_reports.sql, 20261221000100_org_settings.sql, 20261222000100_dues_share_links.sql, 20261223000100_big_text_default.sql, 20261224000100_dues_start_month.sql, 20261225000100_condolence_requests.sql, 20261226000100_kakao_login.sql, 20261227000100_transaction_receipts.sql, 20261228000100_id_login.sql, 20261229000100_birthday.sql, 20261230000100_year_settlement.sql, 20261231000100_unpaid_board.sql
+-- 포함 파일: 20261217000100_types_and_tables.sql, 20261217000200_helpers_and_triggers.sql, 20261217000300_rls_policies.sql, 20261217000400_auth_and_rpc.sql, 20261217000500_storage.sql, 20261217000600_seed.sql, 20261218000100_menu_visibility.sql, 20261219000100_dues_and_bank_import.sql, 20261220000100_monthly_dues_and_reports.sql, 20261221000100_org_settings.sql, 20261222000100_dues_share_links.sql, 20261223000100_big_text_default.sql, 20261224000100_dues_start_month.sql, 20261225000100_condolence_requests.sql, 20261226000100_kakao_login.sql, 20261227000100_transaction_receipts.sql, 20261228000100_id_login.sql, 20261229000100_birthday.sql, 20261230000100_year_settlement.sql, 20261231000100_unpaid_board.sql, 20270101000100_receipts_public.sql, 20270102000100_birthday_month.sql, 20270103000100_role_handover.sql, 20270104000100_bylaws.sql
 -- =====================================================================
 
 begin;
@@ -4335,6 +4335,640 @@ revoke execute on function public.get_unpaid_board() from public, anon;
 grant execute on function public.get_unpaid_board() to authenticated;
 
 select '미납 현황 설치 완료' as result;
+
+
+-- >>>>>>>>>>>>>>>>>>>> 20270101000100_receipts_public.sql
+-- =====================================================================
+-- 영수증·증빙 회원 공개
+--
+-- 관리자 설정 → 모임 정보의 「영수증 사진을 회원 모두에게 보여 주기」(기본: 켬)
+--   켬  : 「수입·지출」 메뉴를 볼 수 있는 승인 회원은 지출에 붙은 영수증 사진도 본다
+--   끔  : 지금처럼 운영진(관리자·감사)만 본다
+-- 올리기·금액 수정·지우기는 계속 관리자만 한다. 지운 영수증은 운영진만 본다.
+-- 여러 번 실행해도 안전하다.
+-- =====================================================================
+
+do $$
+begin
+  if to_regclass('public.transaction_receipts') is null then
+    raise exception '먼저 20261227000100_transaction_receipts.sql 을 실행하세요';
+  end if;
+  if to_regclass('public.org_settings') is null then
+    raise exception '먼저 20261221000100_org_settings.sql 을 실행하세요';
+  end if;
+end $$;
+
+alter table public.org_settings
+  add column if not exists receipts_public boolean not null default true;
+comment on column public.org_settings.receipts_public is '영수증 사진을 수입·지출 메뉴를 보는 회원 모두에게 공개';
+
+-- 지금 이 사람이 (운영진이 아니어도) 영수증을 볼 수 있나
+create or replace function public.can_view_receipts()
+returns boolean
+language sql stable security definer set search_path = ''
+as $$
+  select public.can_view_all()
+      or (public.is_approved()
+          and public.can_view_menu('finance')
+          and coalesce((select o.receipts_public from public.org_settings o limit 1), false))
+$$;
+
+-- 거래가 지워지지 않았는지(회원은 거래 표를 직접 못 읽으므로 함수로 확인)
+create or replace function public.transaction_alive(p_id uuid)
+returns boolean
+language sql stable security definer set search_path = ''
+as $$ select exists (select 1 from public.transactions t where t.id = p_id and t.deleted_at is null) $$;
+
+drop policy if exists transaction_receipts_select on public.transaction_receipts;
+create policy transaction_receipts_select on public.transaction_receipts
+  for select to authenticated
+  using (
+    (select public.can_view_all())
+    or ((select public.can_view_receipts())
+        and deleted_at is null
+        and public.transaction_alive(transaction_id))
+  );
+
+-- 저장소: 지우지 않은 영수증 파일만 회원에게 열어 준다
+create or replace function public.receipt_file_visible(p_name text)
+returns boolean
+language sql stable security definer set search_path = ''
+as $$
+  select public.can_view_receipts()
+     and exists (select 1 from public.transaction_receipts r
+                   join public.transactions t on t.id = r.transaction_id
+                  where r.storage_path = p_name and r.deleted_at is null and t.deleted_at is null)
+$$;
+
+drop policy if exists "receipts: members read when public" on storage.objects;
+create policy "receipts: members read when public" on storage.objects
+  for select to authenticated
+  using (bucket_id = 'receipts' and name like 'txn/%' and (select public.receipt_file_visible(name)));
+
+select '영수증 공개 설치 완료' as result;
+
+
+-- >>>>>>>>>>>>>>>>>>>> 20270102000100_birthday_month.sql
+-- =====================================================================
+-- 이번 달 생일
+--
+-- 홈 화면에 이번 달 생일인 회원을 날짜순으로 보여 준다. 오늘이 생일이면 강조하고,
+-- 본인 생일이면 축하 인사를 띄운다.
+--   · 음력 생일은 그해 양력 날짜로 바꿔서 보여 준다(한국천문연구원 기준 음력표, 1999~2050년)
+--     음력 30일이 없는 달(작은달)은 29일로, 양력 2월 29일은 평년에 28일로 본다.
+--   · 회원에게는 이름과 월·일만 보인다(태어난 해는 보이지 않음)
+--   · 회원은 내 정보에서 「내 생일 알리기」를 끌 수 있다(기본: 켬)
+--   · 관리자는 모임 정보에서 홈 화면 표시를 끌 수 있다(기본: 켬). 운영진은 언제나 본다.
+-- 여러 번 실행해도 안전하다.
+-- =====================================================================
+
+do $$
+begin
+  if to_regclass('public.org_settings') is null then
+    raise exception '먼저 20261221000100_org_settings.sql 을 실행하세요';
+  end if;
+  if not exists (select 1 from information_schema.columns
+                  where table_schema = 'public' and table_name = 'members' and column_name = 'birth_lunar') then
+    raise exception '먼저 20261229000100_birthday.sql 을 실행하세요';
+  end if;
+end $$;
+
+-- 음력 → 양력 표: 음력 해·달의 첫날(양력)과 그 달 날 수(윤달은 넣지 않음)
+create table if not exists public.lunar_months (
+  lunar_year  smallint not null,
+  lunar_month smallint not null check (lunar_month between 1 and 12),
+  solar_start date not null,
+  days        smallint not null check (days in (29, 30)),
+  primary key (lunar_year, lunar_month)
+);
+comment on table public.lunar_months is '음력 달의 첫날(양력)과 날 수. 한국천문연구원 기준. 생일 계산용';
+alter table public.lunar_months enable row level security;  -- 함수 안에서만 쓴다(정책 없음)
+
+insert into public.lunar_months (lunar_year, lunar_month, solar_start, days) values
+  (1999,1,'1999-02-16',30), (1999,2,'1999-03-18',29), (1999,3,'1999-04-16',29), (1999,4,'1999-05-15',30), (1999,5,'1999-06-14',29), (1999,6,'1999-07-13',29), (1999,7,'1999-08-11',30), (1999,8,'1999-09-10',29), (1999,9,'1999-10-09',30), (1999,10,'1999-11-08',30), (1999,11,'1999-12-08',30), (1999,12,'2000-01-07',29),
+  (2000,1,'2000-02-05',30), (2000,2,'2000-03-06',30), (2000,3,'2000-04-05',29), (2000,4,'2000-05-04',29), (2000,5,'2000-06-02',30), (2000,6,'2000-07-02',29), (2000,7,'2000-07-31',29), (2000,8,'2000-08-29',30), (2000,9,'2000-09-28',29), (2000,10,'2000-10-27',30), (2000,11,'2000-11-26',30), (2000,12,'2000-12-26',29),
+  (2001,1,'2001-01-24',30), (2001,2,'2001-02-23',30), (2001,3,'2001-03-25',30), (2001,4,'2001-04-24',29), (2001,5,'2001-06-21',30), (2001,6,'2001-07-21',29), (2001,7,'2001-08-19',29), (2001,8,'2001-09-17',30), (2001,9,'2001-10-17',29), (2001,10,'2001-11-15',30), (2001,11,'2001-12-15',29), (2001,12,'2002-01-13',30),
+  (2002,1,'2002-02-12',30), (2002,2,'2002-03-14',30), (2002,3,'2002-04-13',29), (2002,4,'2002-05-12',30), (2002,5,'2002-06-11',29), (2002,6,'2002-07-10',30), (2002,7,'2002-08-09',29), (2002,8,'2002-09-07',29), (2002,9,'2002-10-06',30), (2002,10,'2002-11-05',29), (2002,11,'2002-12-04',30), (2002,12,'2003-01-03',29),
+  (2003,1,'2003-02-01',30), (2003,2,'2003-03-03',30), (2003,3,'2003-04-02',29), (2003,4,'2003-05-01',30), (2003,5,'2003-05-31',30), (2003,6,'2003-06-30',29), (2003,7,'2003-07-29',30), (2003,8,'2003-08-28',29), (2003,9,'2003-09-26',29), (2003,10,'2003-10-25',30), (2003,11,'2003-11-24',29), (2003,12,'2003-12-23',30),
+  (2004,1,'2004-01-22',29), (2004,2,'2004-02-20',30), (2004,3,'2004-04-19',30), (2004,4,'2004-05-19',30), (2004,5,'2004-06-18',29), (2004,6,'2004-07-17',30), (2004,7,'2004-08-16',29), (2004,8,'2004-09-14',30), (2004,9,'2004-10-14',29), (2004,10,'2004-11-12',30), (2004,11,'2004-12-12',29), (2004,12,'2005-01-10',30),
+  (2005,1,'2005-02-09',29), (2005,2,'2005-03-10',30), (2005,3,'2005-04-09',29), (2005,4,'2005-05-08',30), (2005,5,'2005-06-07',29), (2005,6,'2005-07-06',30), (2005,7,'2005-08-05',30), (2005,8,'2005-09-04',29), (2005,9,'2005-10-03',30), (2005,10,'2005-11-02',30), (2005,11,'2005-12-02',29), (2005,12,'2005-12-31',29),
+  (2006,1,'2006-01-29',30), (2006,2,'2006-02-28',29), (2006,3,'2006-03-29',30), (2006,4,'2006-04-28',29), (2006,5,'2006-05-27',30), (2006,6,'2006-06-26',29), (2006,7,'2006-07-25',30), (2006,8,'2006-09-22',30), (2006,9,'2006-10-22',30), (2006,10,'2006-11-21',29), (2006,11,'2006-12-20',30), (2006,12,'2007-01-19',30),
+  (2007,1,'2007-02-18',29), (2007,2,'2007-03-19',29), (2007,3,'2007-04-17',30), (2007,4,'2007-05-17',29), (2007,5,'2007-06-15',29), (2007,6,'2007-07-14',30), (2007,7,'2007-08-13',29), (2007,8,'2007-09-11',30), (2007,9,'2007-10-11',30), (2007,10,'2007-11-10',30), (2007,11,'2007-12-10',29), (2007,12,'2008-01-08',30),
+  (2008,1,'2008-02-07',30), (2008,2,'2008-03-08',29), (2008,3,'2008-04-06',29), (2008,4,'2008-05-05',30), (2008,5,'2008-06-04',29), (2008,6,'2008-07-03',29), (2008,7,'2008-08-01',30), (2008,8,'2008-08-31',29), (2008,9,'2008-09-29',30), (2008,10,'2008-10-29',30), (2008,11,'2008-11-28',29), (2008,12,'2008-12-27',30),
+  (2009,1,'2009-01-26',30), (2009,2,'2009-02-25',30), (2009,3,'2009-03-27',29), (2009,4,'2009-04-25',29), (2009,5,'2009-05-24',30), (2009,6,'2009-07-22',29), (2009,7,'2009-08-20',30), (2009,8,'2009-09-19',29), (2009,9,'2009-10-18',30), (2009,10,'2009-11-17',29), (2009,11,'2009-12-16',30), (2009,12,'2010-01-15',30),
+  (2010,1,'2010-02-14',30), (2010,2,'2010-03-16',29), (2010,3,'2010-04-14',30), (2010,4,'2010-05-14',29), (2010,5,'2010-06-12',30), (2010,6,'2010-07-12',29), (2010,7,'2010-08-10',29), (2010,8,'2010-09-08',30), (2010,9,'2010-10-08',29), (2010,10,'2010-11-06',30), (2010,11,'2010-12-06',29), (2010,12,'2011-01-04',30),
+  (2011,1,'2011-02-03',30), (2011,2,'2011-03-05',29), (2011,3,'2011-04-03',30), (2011,4,'2011-05-03',30), (2011,5,'2011-06-02',29), (2011,6,'2011-07-01',30), (2011,7,'2011-07-31',29), (2011,8,'2011-08-29',29), (2011,9,'2011-09-27',30), (2011,10,'2011-10-27',29), (2011,11,'2011-11-25',30), (2011,12,'2011-12-25',29),
+  (2012,1,'2012-01-23',30), (2012,2,'2012-02-22',29), (2012,3,'2012-03-22',30), (2012,4,'2012-05-21',30), (2012,5,'2012-06-20',29), (2012,6,'2012-07-19',30), (2012,7,'2012-08-18',29), (2012,8,'2012-09-16',29), (2012,9,'2012-10-15',30), (2012,10,'2012-11-14',29), (2012,11,'2012-12-13',30), (2012,12,'2013-01-12',29),
+  (2013,1,'2013-02-10',30), (2013,2,'2013-03-12',29), (2013,3,'2013-04-10',30), (2013,4,'2013-05-10',30), (2013,5,'2013-06-09',29), (2013,6,'2013-07-08',30), (2013,7,'2013-08-07',29), (2013,8,'2013-09-05',30), (2013,9,'2013-10-05',29), (2013,10,'2013-11-03',30), (2013,11,'2013-12-03',29), (2013,12,'2014-01-01',30),
+  (2014,1,'2014-01-31',29), (2014,2,'2014-03-01',30), (2014,3,'2014-03-31',29), (2014,4,'2014-04-29',30), (2014,5,'2014-05-29',29), (2014,6,'2014-06-27',30), (2014,7,'2014-07-27',29), (2014,8,'2014-08-25',30), (2014,9,'2014-09-24',30), (2014,10,'2014-11-22',30), (2014,11,'2014-12-22',29), (2014,12,'2015-01-20',30),
+  (2015,1,'2015-02-19',29), (2015,2,'2015-03-20',30), (2015,3,'2015-04-19',29), (2015,4,'2015-05-18',29), (2015,5,'2015-06-16',30), (2015,6,'2015-07-16',29), (2015,7,'2015-08-14',30), (2015,8,'2015-09-13',30), (2015,9,'2015-10-13',30), (2015,10,'2015-11-12',29), (2015,11,'2015-12-11',30), (2015,12,'2016-01-10',29),
+  (2016,1,'2016-02-08',30), (2016,2,'2016-03-09',29), (2016,3,'2016-04-07',30), (2016,4,'2016-05-07',29), (2016,5,'2016-06-05',29), (2016,6,'2016-07-04',30), (2016,7,'2016-08-03',29), (2016,8,'2016-09-01',30), (2016,9,'2016-10-01',30), (2016,10,'2016-10-31',29), (2016,11,'2016-11-29',30), (2016,12,'2016-12-29',30),
+  (2017,1,'2017-01-28',29), (2017,2,'2017-02-26',30), (2017,3,'2017-03-28',29), (2017,4,'2017-04-26',30), (2017,5,'2017-05-26',29), (2017,6,'2017-07-23',30), (2017,7,'2017-08-22',29), (2017,8,'2017-09-20',30), (2017,9,'2017-10-20',29), (2017,10,'2017-11-18',30), (2017,11,'2017-12-18',30), (2017,12,'2018-01-17',30),
+  (2018,1,'2018-02-16',29), (2018,2,'2018-03-17',30), (2018,3,'2018-04-16',29), (2018,4,'2018-05-15',30), (2018,5,'2018-06-14',29), (2018,6,'2018-07-13',29), (2018,7,'2018-08-11',30), (2018,8,'2018-09-10',29), (2018,9,'2018-10-09',30), (2018,10,'2018-11-08',29), (2018,11,'2018-12-07',30), (2018,12,'2019-01-06',30),
+  (2019,1,'2019-02-05',30), (2019,2,'2019-03-07',29), (2019,3,'2019-04-05',30), (2019,4,'2019-05-05',29), (2019,5,'2019-06-03',30), (2019,6,'2019-07-03',29), (2019,7,'2019-08-01',29), (2019,8,'2019-08-30',30), (2019,9,'2019-09-29',29), (2019,10,'2019-10-28',30), (2019,11,'2019-11-27',29), (2019,12,'2019-12-26',30),
+  (2020,1,'2020-01-25',30), (2020,2,'2020-02-24',29), (2020,3,'2020-03-24',30), (2020,4,'2020-04-23',30), (2020,5,'2020-06-21',30), (2020,6,'2020-07-21',29), (2020,7,'2020-08-19',29), (2020,8,'2020-09-17',30), (2020,9,'2020-10-17',29), (2020,10,'2020-11-15',30), (2020,11,'2020-12-15',29), (2020,12,'2021-01-13',30),
+  (2021,1,'2021-02-12',29), (2021,2,'2021-03-13',30), (2021,3,'2021-04-12',30), (2021,4,'2021-05-12',29), (2021,5,'2021-06-10',30), (2021,6,'2021-07-10',29), (2021,7,'2021-08-08',30), (2021,8,'2021-09-07',29), (2021,9,'2021-10-06',30), (2021,10,'2021-11-05',29), (2021,11,'2021-12-04',30), (2021,12,'2022-01-03',29),
+  (2022,1,'2022-02-01',30), (2022,2,'2022-03-03',29), (2022,3,'2022-04-01',30), (2022,4,'2022-05-01',29), (2022,5,'2022-05-30',30), (2022,6,'2022-06-29',30), (2022,7,'2022-07-29',29), (2022,8,'2022-08-27',30), (2022,9,'2022-09-26',29), (2022,10,'2022-10-25',30), (2022,11,'2022-11-24',29), (2022,12,'2022-12-23',30),
+  (2023,1,'2023-01-22',29), (2023,2,'2023-02-20',30), (2023,3,'2023-04-20',30), (2023,4,'2023-05-20',29), (2023,5,'2023-06-18',30), (2023,6,'2023-07-18',29), (2023,7,'2023-08-16',30), (2023,8,'2023-09-15',30), (2023,9,'2023-10-15',29), (2023,10,'2023-11-13',30), (2023,11,'2023-12-13',29), (2023,12,'2024-01-11',30),
+  (2024,1,'2024-02-10',29), (2024,2,'2024-03-10',30), (2024,3,'2024-04-09',29), (2024,4,'2024-05-08',29), (2024,5,'2024-06-06',30), (2024,6,'2024-07-06',29), (2024,7,'2024-08-04',30), (2024,8,'2024-09-03',30), (2024,9,'2024-10-03',29), (2024,10,'2024-11-01',30), (2024,11,'2024-12-01',30), (2024,12,'2024-12-31',29),
+  (2025,1,'2025-01-29',30), (2025,2,'2025-02-28',29), (2025,3,'2025-03-29',30), (2025,4,'2025-04-28',29), (2025,5,'2025-05-27',29), (2025,6,'2025-06-25',30), (2025,7,'2025-08-23',30), (2025,8,'2025-09-22',29), (2025,9,'2025-10-21',30), (2025,10,'2025-11-20',30), (2025,11,'2025-12-20',30), (2025,12,'2026-01-19',29),
+  (2026,1,'2026-02-17',30), (2026,2,'2026-03-19',29), (2026,3,'2026-04-17',30), (2026,4,'2026-05-17',29), (2026,5,'2026-06-15',29), (2026,6,'2026-07-14',30), (2026,7,'2026-08-13',29), (2026,8,'2026-09-11',30), (2026,9,'2026-10-11',29), (2026,10,'2026-11-09',30), (2026,11,'2026-12-09',30), (2026,12,'2027-01-08',30),
+  (2027,1,'2027-02-07',29), (2027,2,'2027-03-08',30), (2027,3,'2027-04-07',29), (2027,4,'2027-05-06',30), (2027,5,'2027-06-05',29), (2027,6,'2027-07-04',29), (2027,7,'2027-08-02',30), (2027,8,'2027-09-01',29), (2027,9,'2027-09-30',29), (2027,10,'2027-10-29',30), (2027,11,'2027-11-28',30), (2027,12,'2027-12-28',30),
+  (2028,1,'2028-01-27',29), (2028,2,'2028-02-25',30), (2028,3,'2028-03-26',30), (2028,4,'2028-04-25',29), (2028,5,'2028-05-24',30), (2028,6,'2028-07-22',29), (2028,7,'2028-08-20',30), (2028,8,'2028-09-19',29), (2028,9,'2028-10-18',29), (2028,10,'2028-11-16',30), (2028,11,'2028-12-16',30), (2028,12,'2029-01-15',29),
+  (2029,1,'2029-02-13',30), (2029,2,'2029-03-15',30), (2029,3,'2029-04-14',29), (2029,4,'2029-05-13',30), (2029,5,'2029-06-12',30), (2029,6,'2029-07-12',29), (2029,7,'2029-08-10',29), (2029,8,'2029-09-08',30), (2029,9,'2029-10-08',29), (2029,10,'2029-11-06',29), (2029,11,'2029-12-05',30), (2029,12,'2030-01-04',30),
+  (2030,1,'2030-02-03',29), (2030,2,'2030-03-04',30), (2030,3,'2030-04-03',29), (2030,4,'2030-05-02',30), (2030,5,'2030-06-01',30), (2030,6,'2030-07-01',29), (2030,7,'2030-07-30',30), (2030,8,'2030-08-29',29), (2030,9,'2030-09-27',30), (2030,10,'2030-10-27',29), (2030,11,'2030-11-25',30), (2030,12,'2030-12-25',29),
+  (2031,1,'2031-01-23',30), (2031,2,'2031-02-22',29), (2031,3,'2031-03-23',30), (2031,4,'2031-05-21',30), (2031,5,'2031-06-20',29), (2031,6,'2031-07-19',30), (2031,7,'2031-08-18',30), (2031,8,'2031-09-17',29), (2031,9,'2031-10-16',30), (2031,10,'2031-11-15',29), (2031,11,'2031-12-14',30), (2031,12,'2032-01-13',29),
+  (2032,1,'2032-02-11',30), (2032,2,'2032-03-12',29), (2032,3,'2032-04-10',29), (2032,4,'2032-05-09',30), (2032,5,'2032-06-08',29), (2032,6,'2032-07-07',30), (2032,7,'2032-08-06',30), (2032,8,'2032-09-05',29), (2032,9,'2032-10-04',30), (2032,10,'2032-11-03',30), (2032,11,'2032-12-03',29), (2032,12,'2033-01-01',30),
+  (2033,1,'2033-01-31',29), (2033,2,'2033-03-01',30), (2033,3,'2033-03-31',29), (2033,4,'2033-04-29',29), (2033,5,'2033-05-28',30), (2033,6,'2033-06-27',29), (2033,7,'2033-07-26',30), (2033,8,'2033-08-25',29), (2033,9,'2033-09-23',30), (2033,10,'2033-10-23',30), (2033,11,'2033-11-22',30), (2033,12,'2034-01-20',30),
+  (2034,1,'2034-02-19',29), (2034,2,'2034-03-20',30), (2034,3,'2034-04-19',29), (2034,4,'2034-05-18',29), (2034,5,'2034-06-16',30), (2034,6,'2034-07-16',29), (2034,7,'2034-08-14',30), (2034,8,'2034-09-13',29), (2034,9,'2034-10-12',30), (2034,10,'2034-11-11',30), (2034,11,'2034-12-11',30), (2034,12,'2035-01-10',29),
+  (2035,1,'2035-02-08',30), (2035,2,'2035-03-10',29), (2035,3,'2035-04-08',30), (2035,4,'2035-05-08',29), (2035,5,'2035-06-06',29), (2035,6,'2035-07-05',30), (2035,7,'2035-08-04',29), (2035,8,'2035-09-02',29), (2035,9,'2035-10-01',30), (2035,10,'2035-10-31',30), (2035,11,'2035-11-30',29), (2035,12,'2035-12-29',30),
+  (2036,1,'2036-01-28',30), (2036,2,'2036-02-27',30), (2036,3,'2036-03-28',29), (2036,4,'2036-04-26',30), (2036,5,'2036-05-26',29), (2036,6,'2036-06-24',29), (2036,7,'2036-08-22',29), (2036,8,'2036-09-20',29), (2036,9,'2036-10-19',30), (2036,10,'2036-11-18',30), (2036,11,'2036-12-18',29), (2036,12,'2037-01-16',30),
+  (2037,1,'2037-02-15',30), (2037,2,'2037-03-17',30), (2037,3,'2037-04-16',29), (2037,4,'2037-05-15',30), (2037,5,'2037-06-14',29), (2037,6,'2037-07-13',29), (2037,7,'2037-08-11',30), (2037,8,'2037-09-10',29), (2037,9,'2037-10-09',29), (2037,10,'2037-11-07',30), (2037,11,'2037-12-07',29), (2037,12,'2038-01-05',30),
+  (2038,1,'2038-02-04',30), (2038,2,'2038-03-06',30), (2038,3,'2038-04-05',29), (2038,4,'2038-05-04',30), (2038,5,'2038-06-03',29), (2038,6,'2038-07-02',30), (2038,7,'2038-08-01',29), (2038,8,'2038-08-30',30), (2038,9,'2038-09-29',29), (2038,10,'2038-10-28',29), (2038,11,'2038-11-26',30), (2038,12,'2038-12-26',29),
+  (2039,1,'2039-01-24',30), (2039,2,'2039-02-23',30), (2039,3,'2039-03-25',29), (2039,4,'2039-04-23',30), (2039,5,'2039-05-23',30), (2039,6,'2039-07-21',30), (2039,7,'2039-08-20',29), (2039,8,'2039-09-18',30), (2039,9,'2039-10-18',29), (2039,10,'2039-11-16',30), (2039,11,'2039-12-16',29), (2039,12,'2040-01-14',29),
+  (2040,1,'2040-02-12',30), (2040,2,'2040-03-13',29), (2040,3,'2040-04-11',30), (2040,4,'2040-05-11',30), (2040,5,'2040-06-10',29), (2040,6,'2040-07-09',30), (2040,7,'2040-08-08',30), (2040,8,'2040-09-07',29), (2040,9,'2040-10-06',30), (2040,10,'2040-11-05',29), (2040,11,'2040-12-04',30), (2040,12,'2041-01-03',29),
+  (2041,1,'2041-02-01',30), (2041,2,'2041-03-03',29), (2041,3,'2041-04-01',29), (2041,4,'2041-04-30',30), (2041,5,'2041-05-30',29), (2041,6,'2041-06-28',30), (2041,7,'2041-07-28',30), (2041,8,'2041-08-27',29), (2041,9,'2041-09-25',30), (2041,10,'2041-10-25',30), (2041,11,'2041-11-24',29), (2041,12,'2041-12-23',30),
+  (2042,1,'2042-01-22',29), (2042,2,'2042-02-20',30), (2042,3,'2042-04-20',29), (2042,4,'2042-05-19',30), (2042,5,'2042-06-18',29), (2042,6,'2042-07-17',30), (2042,7,'2042-08-16',29), (2042,8,'2042-09-14',30), (2042,9,'2042-10-14',30), (2042,10,'2042-11-13',29), (2042,11,'2042-12-12',30), (2042,12,'2043-01-11',30),
+  (2043,1,'2043-02-10',29), (2043,2,'2043-03-11',30), (2043,3,'2043-04-10',29), (2043,4,'2043-05-09',29), (2043,5,'2043-06-07',30), (2043,6,'2043-07-07',29), (2043,7,'2043-08-05',29), (2043,8,'2043-09-03',30), (2043,9,'2043-10-03',30), (2043,10,'2043-11-02',29), (2043,11,'2043-12-01',30), (2043,12,'2043-12-31',30),
+  (2044,1,'2044-01-30',30), (2044,2,'2044-02-29',29), (2044,3,'2044-03-29',30), (2044,4,'2044-04-28',29), (2044,5,'2044-05-27',29), (2044,6,'2044-06-25',30), (2044,7,'2044-07-25',29), (2044,8,'2044-09-21',30), (2044,9,'2044-10-21',29), (2044,10,'2044-11-19',30), (2044,11,'2044-12-19',30), (2044,12,'2045-01-18',30),
+  (2045,1,'2045-02-17',30), (2045,2,'2045-03-19',29), (2045,3,'2045-04-17',30), (2045,4,'2045-05-17',29), (2045,5,'2045-06-15',29), (2045,6,'2045-07-14',30), (2045,7,'2045-08-13',29), (2045,8,'2045-09-11',29), (2045,9,'2045-10-10',30), (2045,10,'2045-11-09',29), (2045,11,'2045-12-08',30), (2045,12,'2046-01-07',30),
+  (2046,1,'2046-02-06',30), (2046,2,'2046-03-08',29), (2046,3,'2046-04-06',30), (2046,4,'2046-05-06',30), (2046,5,'2046-06-05',29), (2046,6,'2046-07-04',29), (2046,7,'2046-08-02',30), (2046,8,'2046-09-01',29), (2046,9,'2046-09-30',29), (2046,10,'2046-10-29',30), (2046,11,'2046-11-28',29), (2046,12,'2046-12-27',30),
+  (2047,1,'2047-01-26',30), (2047,2,'2047-02-25',29), (2047,3,'2047-03-26',30), (2047,4,'2047-04-25',30), (2047,5,'2047-05-25',29), (2047,6,'2047-07-23',29), (2047,7,'2047-08-21',30), (2047,8,'2047-09-20',29), (2047,9,'2047-10-19',29), (2047,10,'2047-11-17',30), (2047,11,'2047-12-17',29), (2047,12,'2048-01-15',30),
+  (2048,1,'2048-02-14',29), (2048,2,'2048-03-14',30), (2048,3,'2048-04-13',30), (2048,4,'2048-05-13',29), (2048,5,'2048-06-11',30), (2048,6,'2048-07-11',30), (2048,7,'2048-08-10',29), (2048,8,'2048-09-08',30), (2048,9,'2048-10-08',29), (2048,10,'2048-11-06',30), (2048,11,'2048-12-06',29), (2048,12,'2049-01-04',29),
+  (2049,1,'2049-02-02',30), (2049,2,'2049-03-04',29), (2049,3,'2049-04-02',30), (2049,4,'2049-05-02',29), (2049,5,'2049-05-31',30), (2049,6,'2049-06-30',30), (2049,7,'2049-07-30',29), (2049,8,'2049-08-28',30), (2049,9,'2049-09-27',30), (2049,10,'2049-10-27',29), (2049,11,'2049-11-25',30), (2049,12,'2049-12-25',29),
+  (2050,1,'2050-01-23',30), (2050,2,'2050-02-22',29), (2050,3,'2050-03-23',29), (2050,4,'2050-05-21',29), (2050,5,'2050-06-19',30), (2050,6,'2050-07-19',29), (2050,7,'2050-08-17',30), (2050,8,'2050-09-16',30), (2050,9,'2050-10-16',29), (2050,10,'2050-11-14',30)
+on conflict (lunar_year, lunar_month) do nothing;
+
+alter table public.members
+  add column if not exists birthday_public boolean not null default true;
+comment on column public.members.birthday_public is '이번 달 생일로 회원들에게 알리기(월·일만)';
+
+alter table public.org_settings
+  add column if not exists birthday_board boolean not null default true;
+comment on column public.org_settings.birthday_board is '홈 화면에 이번 달 생일 보여 주기';
+
+-- 본인이 고칠 수 있는 항목에 「내 생일 알리기」 추가 (20261229 의 내용 + birthday_public)
+create or replace function public.members_guard()
+returns trigger
+language plpgsql set search_path = ''
+as $$
+declare
+  -- 본인이 직접 수정할 수 있는 컬럼
+  self_editable text[] := array['phone', 'address', 'company', 'job_title', 'bank_name', 'bank_account',
+                                'birth_year', 'birth_month', 'birth_day', 'birth_lunar', 'birthday_public', 'updated_at'];
+  -- 승인·탈퇴 처리 함수만 바꿀 수 있는 컬럼
+  rpc_only text[] := array[
+    'user_id', 'status', 'privacy_consent_at', 'privacy_consent_version',
+    'approved_at', 'approved_by', 'rejected_at', 'rejected_reason', 'withdrawn_at', 'anonymized_at', 'created_at'
+  ];
+begin
+  -- 승인/반려/탈퇴/가입 처리 함수 내부
+  if public._flag('app.member_rpc') then
+    return new;
+  end if;
+
+  if tg_op = 'INSERT' then
+    -- 관리자가 직접 등록하는 오프라인 회원: 계정 없이 승인 상태로 생성
+    new.user_id := null;
+    new.status := 'approved';
+    new.approved_at := now();
+    new.approved_by := public.current_member_id();
+    new.rejected_at := null;
+    new.rejected_reason := null;
+    new.withdrawn_at := null;
+    new.anonymized_at := null;
+    return new;
+  end if;
+
+  if old.status = 'withdrawn' then
+    raise exception '탈퇴한 회원 정보는 수정할 수 없습니다.' using errcode = 'P0001';
+  end if;
+
+  if public.is_admin() then
+    if exists (
+         select 1 from unnest(rpc_only) k
+         where (to_jsonb(new) -> k) is distinct from (to_jsonb(old) -> k)
+       ) then
+      raise exception '회원 상태·계정 연결은 승인/반려/탈퇴 기능으로만 바꿀 수 있습니다.' using errcode = 'P0001';
+    end if;
+    return new;
+  end if;
+
+  -- 일반회원(본인): 허용된 컬럼 외 변경 금지
+  if (to_jsonb(new) - self_editable) is distinct from (to_jsonb(old) - self_editable) then
+    raise exception '본인 정보는 연락처(전화번호·주소·직장·계좌)와 생일만 수정할 수 있습니다.' using errcode = '42501';
+  end if;
+  return new;
+end
+$$;
+
+-- 그해의 생일 날짜(양력). 계산할 수 없으면 null
+create or replace function public.birthday_in_year(p_year int, p_month int, p_day int, p_lunar boolean)
+returns date
+language sql stable set search_path = ''
+as $$
+  select case
+    when p_month is null or p_day is null then null
+    when not p_lunar then
+      case when p_month = 2 and p_day = 29
+                and not (p_year % 4 = 0 and (p_year % 100 <> 0 or p_year % 400 = 0))
+           then make_date(p_year, 2, 28)
+           else make_date(p_year, p_month, p_day) end
+    else (select l.solar_start + (least(p_day, l.days) - 1)
+            from public.lunar_months l where l.lunar_year = p_year and l.lunar_month = p_month)
+  end
+$$;
+
+create or replace function public.get_month_birthdays(p_year int, p_month int)
+returns jsonb
+language plpgsql stable security definer set search_path = ''
+as $$
+declare
+  v_staff boolean := public.can_view_all();
+  v_me uuid := public.current_member_id();
+  v_on boolean;
+  v_from date;
+  v_to date;
+  v_today date := public.kst_date(now());
+begin
+  if not public.is_approved() then
+    raise exception '승인된 회원만 볼 수 있습니다.' using errcode = '42501';
+  end if;
+  if p_year is null or p_year < 2000 or p_year > 2050 or p_month is null or p_month < 1 or p_month > 12 then
+    raise exception '연월이 올바르지 않습니다.' using errcode = '22023';
+  end if;
+  select coalesce(o.birthday_board, true) into v_on from public.org_settings o limit 1;
+  v_on := coalesce(v_on, true);
+  if not v_on and not v_staff then
+    return jsonb_build_object('enabled', false, 'items', '[]'::jsonb);
+  end if;
+  v_from := make_date(p_year, p_month, 1);
+  v_to := (v_from + interval '1 month')::date - 1;
+
+  return jsonb_build_object(
+    'enabled', v_on,
+    'today', v_today,
+    'items', coalesce((
+      select jsonb_agg(jsonb_build_object(
+               'name', x.name, 'cohort', x.cohort, 'date', x.d,
+               'lunar', x.birth_lunar, 'birth_month', x.birth_month, 'birth_day', x.birth_day,
+               'is_me', x.id = v_me, 'is_today', x.d = v_today, 'hidden', not x.birthday_public)
+             order by x.d, x.name)
+        from (
+          select m.id, m.name, m.cohort, m.birth_month, m.birth_day, m.birth_lunar, m.birthday_public,
+                 (select c from (values
+                     (public.birthday_in_year(p_year - 1, m.birth_month, m.birth_day, m.birth_lunar)),
+                     (public.birthday_in_year(p_year, m.birth_month, m.birth_day, m.birth_lunar))) v(c)
+                   where c between v_from and v_to order by c limit 1) as d
+            from public.members m
+           where m.status = 'approved' and m.deleted_at is null
+             and m.birth_month is not null and m.birth_day is not null
+             and (m.birthday_public or v_staff or m.id = v_me)
+        ) x
+       where x.d is not null), '[]'::jsonb)
+  );
+end
+$$;
+
+revoke execute on function public.get_month_birthdays(int, int) from public, anon;
+grant execute on function public.get_month_birthdays(int, int) to authenticated;
+
+select '이번 달 생일 설치 완료' as result;
+
+
+-- >>>>>>>>>>>>>>>>>>>> 20270103000100_role_handover.sql
+-- =====================================================================
+-- 운영진 넘겨주기 (총무·감사·최고관리자 인수인계)
+--
+-- 1) 넘기는 사람(운영진)이 받을 회원을 고르고 인수인계 메모를 쓴다
+--    → 그 순간의 장부 요약(통장 잔액, 올해 수입·지출, 미납, 승인 대기, 행사, 영수증 빠진 지출)이 함께 저장된다
+--    → 받는 사람에게 알림이 간다
+-- 2) 받는 사람이 인수인계서를 읽고 「인수 확인」을 누르면 역할이 넘어간다
+--    · 넘기는 사람은 일반회원이 된다(최고관리자만 '나도 그대로 남기'를 고를 수 있음)
+--    · 받는 사람이 거절하거나, 넘기는 사람이 취소할 수 있다
+-- · 받는 사람은 승인된 일반회원이어야 한다(앱 계정이 있어야 함)
+-- · 모든 변경은 감사 로그에 남는다
+-- 여러 번 실행해도 안전하다.
+-- =====================================================================
+
+do $$
+begin
+  if to_regprocedure('public.set_member_role(uuid,public.app_role)') is null then
+    raise exception '먼저 앞의 설치 파일(20261217~)을 실행하세요.';
+  end if;
+  if to_regclass('public.transaction_receipts') is null then
+    raise exception '먼저 20261227000100_transaction_receipts.sql 을 실행하세요';
+  end if;
+end $$;
+
+create table if not exists public.role_handovers (
+  id           uuid primary key default gen_random_uuid(),
+  from_member  uuid not null references public.members (id),
+  to_member    uuid not null references public.members (id),
+  role         public.app_role not null check (role <> 'member'),
+  step_down    boolean not null default true,
+  note         text check (note is null or length(note) <= 5000),
+  snapshot     jsonb,
+  status       text not null default 'pending' check (status in ('pending', 'accepted', 'declined', 'cancelled')),
+  decided_at   timestamptz,
+  decided_note text check (decided_note is null or length(decided_note) <= 500),
+  created_at   timestamptz not null default now(),
+  updated_at   timestamptz not null default now(),
+  constraint role_handovers_not_self check (from_member <> to_member)
+);
+comment on table public.role_handovers is '운영진 역할 넘겨주기(인수인계서)';
+create unique index if not exists role_handovers_one_pending on public.role_handovers (from_member) where status = 'pending';
+create index if not exists role_handovers_to_idx on public.role_handovers (to_member, created_at desc);
+
+drop trigger if exists set_updated_at on public.role_handovers;
+create trigger set_updated_at before update on public.role_handovers
+  for each row execute function public.set_updated_at();
+drop trigger if exists zz_audit on public.role_handovers;
+create trigger zz_audit after insert or update or delete on public.role_handovers
+  for each row execute function public.audit_row_change();
+
+alter table public.role_handovers enable row level security;
+drop policy if exists role_handovers_select on public.role_handovers;
+create policy role_handovers_select on public.role_handovers
+  for select to authenticated
+  using (from_member = (select public.current_member_id())
+         or to_member = (select public.current_member_id())
+         or (select public.can_view_all()));
+-- 쓰기는 아래 함수로만(정책 없음)
+
+-- ---------------------------------------------------------------------
+-- 지금 장부 요약(인수인계서에 붙는 숫자)
+-- ---------------------------------------------------------------------
+create or replace function public._handover_snapshot()
+returns jsonb
+language sql stable security definer set search_path = ''
+as $$
+  with today as (select public.kst_date(now()) as d),
+  y as (select extract(year from d)::int as yy, extract(year from d)::int * 100 + extract(month from d)::int as ym from today),
+  txn as (
+    select t.* from public.transactions t, y
+     where t.deleted_at is null and extract(year from public.kst_date(t.occurred_at))::int = y.yy
+  ),
+  due as (
+    select a.member_id, a.amount - a.paid_amount as left_amt
+      from public.dues_assessments a
+      join public.members m on m.id = a.member_id and m.status = 'approved' and m.deleted_at is null, y
+     where a.deleted_at is null and a.waived_at is null and a.paid_amount < a.amount
+       and a.fiscal_year <= y.yy
+       and (a.period_label !~ '^[0-9]{2}$' or a.fiscal_year * 100 + a.period_label::int <= y.ym)
+  )
+  select jsonb_build_object(
+    'taken_at', now(),
+    'year', (select yy from y),
+    'balance', (select t.balance_after from public.transactions t
+                 where t.deleted_at is null and t.balance_after is not null
+                 order by t.occurred_at desc, t.created_at desc, t.id desc limit 1),
+    'income', coalesce((select sum(amount) from txn where direction = 'income'), 0),
+    'expense', coalesce((select sum(amount) from txn where direction = 'expense'), 0),
+    'unpaid_members', (select count(distinct member_id) from due),
+    'unpaid_total', coalesce((select sum(left_amt) from due), 0),
+    'pending_members', (select count(*) from public.members where status = 'pending' and deleted_at is null),
+    'upcoming_events', (select count(*) from public.events where deleted_at is null and starts_at > now()),
+    'expenses_without_receipt', (select count(*) from txn where direction = 'expense'
+                                   and not exists (select 1 from public.transaction_receipts r
+                                                    where r.transaction_id = txn.id and r.deleted_at is null)),
+    'approved_members', (select count(*) from public.members where status = 'approved' and deleted_at is null)
+  )
+$$;
+revoke execute on function public._handover_snapshot() from public, anon, authenticated;
+
+-- ---------------------------------------------------------------------
+-- 넘기기 시작
+-- ---------------------------------------------------------------------
+create or replace function public.start_handover(p_to uuid, p_note text default null, p_step_down boolean default true)
+returns uuid
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  v_me uuid := public.current_member_id();
+  v_role public.app_role := public.current_app_role();
+  v_to_role public.app_role;
+  v_to_name text;
+  v_me_name text;
+  v_id uuid;
+begin
+  if v_role is null or v_role = 'member' then
+    raise exception '운영진만 역할을 넘겨줄 수 있습니다.' using errcode = '42501';
+  end if;
+  if p_to is null or p_to = v_me then
+    raise exception '받을 사람을 골라 주세요.' using errcode = 'P0001';
+  end if;
+  select m.name, coalesce(r.role, 'member'::public.app_role) into v_to_name, v_to_role
+    from public.members m left join public.membership_roles r on r.member_id = m.id
+   where m.id = p_to and m.status = 'approved' and m.deleted_at is null and m.user_id is not null;
+  if v_to_name is null then
+    raise exception '앱에 가입해 승인된 회원에게만 넘겨줄 수 있습니다.' using errcode = 'P0001';
+  end if;
+  if v_to_role <> 'member' then
+    raise exception '이미 운영진인 회원입니다. 일반회원에게 넘겨주세요.' using errcode = 'P0001';
+  end if;
+  if exists (select 1 from public.role_handovers where from_member = v_me and status = 'pending') then
+    raise exception '이미 넘겨주기를 진행 중입니다. 먼저 취소하거나 상대가 확인할 때까지 기다려 주세요.' using errcode = 'P0001';
+  end if;
+  if length(coalesce(p_note, '')) > 5000 then
+    raise exception '인수인계 메모는 5000자까지 쓸 수 있습니다.' using errcode = 'P0001';
+  end if;
+
+  insert into public.role_handovers (from_member, to_member, role, step_down, note, snapshot)
+  values (v_me, p_to, v_role,
+          case when v_role = 'super_admin' then coalesce(p_step_down, true) else true end,
+          nullif(btrim(coalesce(p_note, '')), ''), public._handover_snapshot())
+  returning id into v_id;
+
+  select name into v_me_name from public.members where id = v_me;
+  insert into public.notifications (member_id, title, body, link)
+  values (p_to, '운영진 역할 인수 요청',
+          v_me_name || ' 님이 「' || case v_role when 'super_admin' then '최고관리자' when 'admin' then '일반관리자(총무)' else '감사' end
+            || '」 역할을 넘기려 합니다. 인수인계서를 확인해 주세요.',
+          '/handover');
+  return v_id;
+end
+$$;
+
+-- 넘기는 사람이 취소
+create or replace function public.cancel_handover(p_id uuid)
+returns void
+language plpgsql security definer set search_path = ''
+as $$
+begin
+  update public.role_handovers set status = 'cancelled', decided_at = now()
+   where id = p_id and status = 'pending' and from_member = public.current_member_id();
+  if not found then
+    raise exception '취소할 수 있는 넘겨주기가 없습니다.' using errcode = 'P0001';
+  end if;
+end
+$$;
+
+-- 받는 사람이 거절
+create or replace function public.decline_handover(p_id uuid, p_reason text default null)
+returns void
+language plpgsql security definer set search_path = ''
+as $$
+declare h public.role_handovers%rowtype;
+begin
+  update public.role_handovers
+     set status = 'declined', decided_at = now(), decided_note = left(nullif(btrim(coalesce(p_reason, '')), ''), 500)
+   where id = p_id and status = 'pending' and to_member = public.current_member_id()
+  returning * into h;
+  if h.id is null then
+    raise exception '거절할 수 있는 요청이 없습니다.' using errcode = 'P0001';
+  end if;
+  insert into public.notifications (member_id, title, body, link)
+  values (h.from_member, '역할 인수를 거절했습니다',
+          (select name from public.members where id = h.to_member) || ' 님이 거절했습니다.' || coalesce(' 사유: ' || h.decided_note, ''),
+          '/handover');
+end
+$$;
+
+-- 받는 사람이 인수 확인 → 역할 이동
+-- 결과: 'accepted' 또는 'cancelled'(넘기는 사람의 역할이 그새 바뀌어 자동 취소)
+create or replace function public.accept_handover(p_id uuid)
+returns text
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  h public.role_handovers%rowtype;
+  v_me uuid := public.current_member_id();
+  v_from_role public.app_role;
+begin
+  select * into h from public.role_handovers where id = p_id for update;
+  if h.id is null or h.status <> 'pending' or h.to_member is distinct from v_me then
+    raise exception '확인할 수 있는 요청이 없습니다.' using errcode = 'P0001';
+  end if;
+  if not public.is_approved() or coalesce(public.current_app_role(), 'member') <> 'member' then
+    raise exception '승인된 일반회원만 역할을 받을 수 있습니다.' using errcode = 'P0001';
+  end if;
+  select coalesce(r.role, 'member'::public.app_role) into v_from_role
+    from public.members m left join public.membership_roles r on r.member_id = m.id
+   where m.id = h.from_member and m.status = 'approved' and m.deleted_at is null;
+  if v_from_role is distinct from h.role then
+    update public.role_handovers set status = 'cancelled', decided_at = now(),
+           decided_note = '넘기는 사람의 역할이 바뀌어 자동 취소됨' where id = p_id;
+    return 'cancelled';
+  end if;
+
+  -- 받는 사람 먼저 올리고(최고관리자 0명 방지), 넘기는 사람을 내린다
+  insert into public.membership_roles (member_id, role, granted_by, granted_at)
+  values (h.to_member, h.role, h.from_member, now())
+  on conflict (member_id) do update set role = excluded.role, granted_by = excluded.granted_by, granted_at = excluded.granted_at;
+
+  if h.step_down then
+    insert into public.membership_roles (member_id, role, granted_by, granted_at)
+    values (h.from_member, 'member', h.from_member, now())
+    on conflict (member_id) do update set role = 'member', granted_by = excluded.granted_by, granted_at = excluded.granted_at;
+  end if;
+
+  update public.role_handovers set status = 'accepted', decided_at = now() where id = p_id;
+
+  insert into public.notifications (member_id, title, body, link)
+  values (h.from_member, '역할 인수인계가 끝났습니다',
+          (select name from public.members where id = h.to_member) || ' 님이 인수를 확인했습니다.'
+            || case when h.step_down then ' 이제 일반회원입니다. 그동안 수고 많으셨습니다.' else '' end,
+          '/handover');
+  return 'accepted';
+end
+$$;
+
+revoke execute on function public.start_handover(uuid, text, boolean) from public, anon;
+revoke execute on function public.cancel_handover(uuid) from public, anon;
+revoke execute on function public.decline_handover(uuid, text) from public, anon;
+revoke execute on function public.accept_handover(uuid) from public, anon;
+grant execute on function public.start_handover(uuid, text, boolean) to authenticated;
+grant execute on function public.cancel_handover(uuid) to authenticated;
+grant execute on function public.decline_handover(uuid, text) to authenticated;
+grant execute on function public.accept_handover(uuid) to authenticated;
+
+select '운영진 넘겨주기 설치 완료' as result;
+
+
+-- >>>>>>>>>>>>>>>>>>>> 20270104000100_bylaws.sql
+-- =====================================================================
+-- 회칙
+--
+-- 「회칙」 메뉴: 승인 회원 누구나 지금 회칙과 지난 판을 읽는다.
+-- 관리자는 템플릿으로 초안을 만들거나 고쳐서 「새 판으로 저장」한다.
+--   · 고칠 때마다 새 판(1판, 2판 …)이 쌓이고, 지난 판은 지워지지 않는다
+--   · 잘못 올린 판은 관리자가 「내리기」(숨김) 할 수 있다 — 운영진은 계속 본다
+-- 여러 번 실행해도 안전하다.
+-- =====================================================================
+
+do $$
+begin
+  if to_regprocedure('public.is_admin()') is null or to_regprocedure('public.audit_row_change()') is null then
+    raise exception '먼저 setup.sql(기본 설치)을 실행하세요';
+  end if;
+end $$;
+
+create table if not exists public.bylaws_versions (
+  id             uuid primary key default gen_random_uuid(),
+  version        integer not null unique check (version > 0),
+  title          text not null check (char_length(title) between 1 and 100),
+  body           text not null check (char_length(body) between 1 and 100000),
+  effective_date date,
+  note           text check (note is null or char_length(note) <= 500),
+  created_by     uuid references public.members(id) on delete set null,
+  created_at     timestamptz not null default now(),
+  deleted_at     timestamptz
+);
+comment on table public.bylaws_versions is '회칙 판(버전) 기록 — 고칠 때마다 새 판';
+
+alter table public.bylaws_versions enable row level security;
+
+drop policy if exists bylaws_select on public.bylaws_versions;
+create policy bylaws_select on public.bylaws_versions
+  for select to authenticated
+  using ((select public.can_view_all()) or ((select public.is_approved()) and deleted_at is null));
+-- 쓰기 정책 없음: 아래 함수로만 쓴다
+
+drop trigger if exists zz_audit on public.bylaws_versions;
+create trigger zz_audit after insert or update or delete on public.bylaws_versions
+  for each row execute function public.audit_row_change();
+
+-- 새 판 저장 (관리자)
+create or replace function public.save_bylaws(p_title text, p_body text, p_effective_date date default null, p_note text default null)
+returns integer
+language plpgsql security definer set search_path = ''
+as $$
+declare v_version integer;
+begin
+  if not public.is_admin() then
+    raise exception '회칙은 관리자만 고칠 수 있습니다' using errcode = '42501';
+  end if;
+  if coalesce(btrim(p_title), '') = '' then raise exception '회칙 제목을 적어 주세요'; end if;
+  if coalesce(btrim(p_body), '') = '' then raise exception '회칙 내용이 비어 있습니다'; end if;
+  lock table public.bylaws_versions in share row exclusive mode;
+  select coalesce(max(version), 0) + 1 into v_version from public.bylaws_versions;
+  insert into public.bylaws_versions (version, title, body, effective_date, note, created_by)
+  values (v_version, btrim(p_title), p_body, p_effective_date, nullif(btrim(coalesce(p_note, '')), ''), public.current_member_id());
+  return v_version;
+end $$;
+
+-- 판 내리기 / 되살리기 (관리자)
+create or replace function public.hide_bylaws_version(p_id uuid, p_hide boolean default true)
+returns void
+language plpgsql security definer set search_path = ''
+as $$
+begin
+  if not public.is_admin() then
+    raise exception '회칙은 관리자만 고칠 수 있습니다' using errcode = '42501';
+  end if;
+  update public.bylaws_versions
+     set deleted_at = case when p_hide then coalesce(deleted_at, now()) else null end
+   where id = p_id;
+  if not found then raise exception '회칙 판을 찾을 수 없습니다'; end if;
+end $$;
+
+revoke all on function public.save_bylaws(text, text, date, text) from public, anon;
+revoke all on function public.hide_bylaws_version(uuid, boolean) from public, anon;
+grant execute on function public.save_bylaws(text, text, date, text) to authenticated;
+grant execute on function public.hide_bylaws_version(uuid, boolean) to authenticated;
+
+select '회칙 설치 완료' as result;
 
 
 commit;

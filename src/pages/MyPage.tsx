@@ -1,6 +1,6 @@
 import { useOrg } from '../lib/org'
 import { useState, type FormEvent } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
 import { ROLE_DESCRIPTION } from '../lib/roles'
@@ -24,6 +24,7 @@ export function MyPage() {
     bank_account: member?.bank_account ?? '',
   })
   const [birthday, setBirthday] = useState(() => birthdayFromMember(member ?? {}))
+  const [shareBirthday, setShareBirthday] = useState(member?.birthday_public ?? true)
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<{ type: 'info' | 'error'; text: string } | null>(null)
   const [confirmText, setConfirmText] = useState('')
@@ -43,6 +44,7 @@ export function MyPage() {
     setBusy(true)
     const payload: Record<string, unknown> = Object.fromEntries(Object.entries(form).map(([k, v]) => [k, v.trim() || null]))
     if (hasBirthday) Object.assign(payload, birthdayColumns(birthday))
+    if (member!.birthday_public !== undefined) payload.birthday_public = shareBirthday
     const { error } = await supabase.from('members').update(payload).eq('id', member!.id)
     setBusy(false)
     if (error) return setMsg({ type: 'error', text: errorMessage(error) })
@@ -93,11 +95,25 @@ export function MyPage() {
           <label className="field"><span>계좌번호(환급용)</span><input inputMode="numeric" value={form.bank_account} onChange={set('bank_account')} /></label>
         </div>
         {hasBirthday && <BirthdayInput value={birthday} onChange={setBirthday} />}
-        <p className="muted small">연락처·생일·계좌는 본인과 운영진(관리자·감사)만 볼 수 있습니다.</p>
+        {hasBirthday && member.birthday_public !== undefined && (
+          <label className="checkbox small">
+            <input type="checkbox" checked={shareBirthday} onChange={(e) => setShareBirthday(e.target.checked)} />
+            <span>내 생일(월·일)을 홈 화면 「이번 달 생일」로 회원들에게 알리기 <span className="muted">— 태어난 해는 보이지 않습니다</span></span>
+          </label>
+        )}
+        <p className="muted small">연락처·계좌와 태어난 해는 본인과 운영진(관리자·감사)만 볼 수 있습니다.</p>
         <button className="btn btn-primary" disabled={busy}>{busy ? '저장 중…' : '저장'}</button>
       </form>
 
       <PasswordChange />
+
+      {role && role !== 'member' && (
+        <section className="card">
+          <h3>🤝 임기가 끝나면</h3>
+          <p className="small">다음 운영진에게 내 역할과 인수인계서(잔액·미납·행사 현황 + 메모)를 한 번에 넘길 수 있습니다.</p>
+          <Link to="/handover" className="btn btn-ghost">운영진 넘겨주기</Link>
+        </section>
+      )}
 
       <section className="card danger-zone">
         <h3>회원 탈퇴</h3>

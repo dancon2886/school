@@ -23,8 +23,10 @@ export function OrgSettingsForm() {
       group1_label: org.group1_label, group1_required: org.group1_required, group2_label: org.group2_label,
       big_text_default: org.big_text_default,
       unpaid_board: org.unpaid_board,
+      receipts_public: org.receipts_public,
+      birthday_board: org.birthday_board,
     })
-  }, [org.org_name, org.org_type, org.member_word, org.group1_label, org.group1_required, org.group2_label, org.big_text_default, org.unpaid_board])
+  }, [org.org_name, org.org_type, org.member_word, org.group1_label, org.group1_required, org.group2_label, org.big_text_default, org.unpaid_board, org.receipts_public, org.birthday_board])
 
   function pickType(t: OrgType) {
     const p = ORG_PRESETS[t]
@@ -47,6 +49,8 @@ export function OrgSettingsForm() {
       ...(org.big_text_default === undefined ? {} : { big_text_default: !!f.big_text_default }),
       // 업데이트 SQL(20261231) 전에는 이 칸이 없으므로 보내지 않는다
       ...(org.unpaid_board === undefined ? {} : { unpaid_board: f.unpaid_board ?? 'off' }),
+      ...(org.receipts_public === undefined ? {} : { receipts_public: !!f.receipts_public }),
+      ...(org.birthday_board === undefined ? {} : { birthday_board: !!f.birthday_board }),
     }).eq('id', true)
     setBusy(false)
     if (error) return setMsg({ ok: false, text: errorMessage(error) })
@@ -132,6 +136,27 @@ export function OrgSettingsForm() {
           「회비」 메뉴를 운영진 전용으로 해 두면 일반회원에게는 보이지 않습니다.
           {org.unpaid_board === undefined && ' (업데이트 SQL 20261231 실행 후 사용 가능)'}
         </small>
+      </label>
+
+      <label className="checkbox">
+        <input type="checkbox" checked={!!f.receipts_public} disabled={!isAdmin || org.receipts_public === undefined}
+          onChange={(e) => setF({ ...f, receipts_public: e.target.checked })} />
+        <span>
+          지출 <b>영수증 사진을 회원 모두에게</b> 보여 주기
+          <span className="muted small"> — 끄면 운영진만 봅니다. 「수입·지출」 메뉴를 볼 수 있는 회원에게만 보입니다.
+            영수증에 다른 사람의 이름·연락처가 적혀 있으면 가리고 올려 주세요.
+            {org.receipts_public === undefined && ' (업데이트 SQL 20270101 실행 후 사용 가능)'}</span>
+        </span>
+      </label>
+
+      <label className="checkbox">
+        <input type="checkbox" checked={!!f.birthday_board} disabled={!isAdmin || org.birthday_board === undefined}
+          onChange={(e) => setF({ ...f, birthday_board: e.target.checked })} />
+        <span>
+          홈 화면에 <b>이번 달 생일</b> 보여 주기
+          <span className="muted small"> — 이름과 월·일만 보입니다(음력은 올해 양력 날짜로). 회원은 내 정보에서 자기 생일을 숨길 수 있습니다.
+            {org.birthday_board === undefined && ' (업데이트 SQL 20270102 실행 후 사용 가능)'}</span>
+        </span>
       </label>
 
       <div className="org-preview">

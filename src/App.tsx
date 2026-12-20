@@ -30,6 +30,8 @@ import { NotificationsPage } from './pages/NotificationsPage'
 import { FinancePage } from './pages/FinancePage'
 import { MenuSettingsProvider } from './lib/menuSettings'
 import { MenuGate } from './components/MenuGate'
+import { HandoverPage } from './pages/HandoverPage'
+import { BylawsPage } from './pages/BylawsPage'
 
 function FullScreenLoading() {
   return (
@@ -87,6 +89,8 @@ function AppRoutes() {
           <Route path="/condolences" element={<MenuGate menuKey="condolences"><CondolencesPage /></MenuGate>} />
           <Route path="/albums/:albumId?" element={<MenuGate menuKey="albums"><AlbumsPage /></MenuGate>} />
           <Route path="/reports" element={<MenuGate menuKey="reports"><ReportsPage /></MenuGate>} />
+          <Route path="/handover" element={<HandoverPage />} />
+          <Route path="/bylaws" element={<BylawsPage />} />
           {MENU.filter((m) => m.comingSoon).map((m) => (
             <Route key={m.path} path={m.path} element={<ComingSoonPage item={m} />} />
           ))}

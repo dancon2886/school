@@ -23,3 +23,7 @@ $P -d "$DB" -t -A -f supabase/tests/scenario_idlogin.sql 2>&1 | grep -E 'OK|FAIL
 $P -d "$DB" -t -A -f supabase/tests/scenario_birthday.sql 2>&1 | grep -E 'OK|FAIL|ERROR|통과'
 $P -d "$DB" -t -A -f supabase/tests/scenario_settlement.sql 2>&1 | grep -E 'OK|FAIL|ERROR|통과'
 $P -d "$DB" -t -A -f supabase/tests/scenario_unpaid_board.sql 2>&1 | grep -E 'OK|FAIL|ERROR|통과'
+$P -d "$DB" -t -A -f supabase/tests/scenario_receipts_public.sql 2>&1 | grep -E 'OK|FAIL|ERROR|통과'
+$P -d "$DB" -t -A -f supabase/tests/scenario_birthday_month.sql 2>&1 | grep -E 'OK|FAIL|ERROR|통과'
+$P -d "$DB" -t -A -f supabase/tests/scenario_handover.sql 2>&1 | grep -E 'OK|FAIL|ERROR|통과'
+$P -d "$DB" -t -A -f supabase/tests/scenario_bylaws.sql 2>&1 | grep -E 'OK|FAIL|ERROR|통과'

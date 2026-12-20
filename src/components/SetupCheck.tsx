@@ -113,6 +113,32 @@ const UPDATES: Update[] = [
     done: '미납 현황 설치 완료',
     probe: async () => !missingFn((await supabase.rpc('get_unpaid_board')).error),
   },
+  {
+    file: '20270101000100_receipts_public.sql',
+    what: '영수증 사진 회원 공개',
+    done: '영수증 공개 설치 완료',
+    probe: async () => !(await supabase.from('org_settings').select('receipts_public').limit(1)).error,
+  },
+  {
+    file: '20270102000100_birthday_month.sql',
+    what: '홈 화면 이번 달 생일',
+    done: '이번 달 생일 설치 완료',
+    // 범위 밖 연도로 부르면 "연도가 올바르지 않습니다"만 돌아온다
+    probe: async () => !missingFn((await supabase.rpc('get_month_birthdays', { p_year: 1, p_month: 1 })).error),
+  },
+  {
+    file: '20270103000100_role_handover.sql',
+    what: '운영진 넘겨주기(인수인계)',
+    done: '운영진 넘겨주기 설치 완료',
+    // 없는 번호로 부르면 "찾을 수 없습니다"만 돌아온다(아무것도 안 바꿈)
+    probe: async () => !missingFn((await supabase.rpc('cancel_handover', { p_id: ZERO })).error),
+  },
+  {
+    file: '20270104000100_bylaws.sql',
+    what: '회칙(템플릿·판 기록)',
+    done: '회칙 설치 완료',
+    probe: async () => !(await supabase.from('bylaws_versions').select('id').limit(1)).error,
+  },
 ]
 
 /** 관리자 홈 화면: 아직 실행하지 않은 업데이트 SQL 안내 (휴대폰에서도 「복사 → 붙여넣기 → Run」 한 번이면 끝) */

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
 import { hasPermission } from '../lib/roles'
+import { useOrg } from '../lib/org'
 import { errorMessage, formatWon } from '../lib/format'
 import { draftsTotal, isPdf, signedUrls, uploadReceipt, type Receipt, type ReceiptDraft } from '../lib/receipts'
 import { AdminButton } from './AdminButton'
@@ -68,6 +69,9 @@ export function ReceiptBox({ transactionId, amount, count, total, onChanged }: {
   const { role } = useAuth()
   const isStaff = hasPermission(role, 'staff')
   const isAdmin = hasPermission(role, 'admin')
+  const org = useOrg()
+  // 관리자가 영수증 공개를 켜 두면 회원도 사진을 본다(서버 RLS 가 다시 확인)
+  const canView = isStaff || org.receipts_public === true
   const [list, setList] = useState<Receipt[]>([])
   const [urls, setUrls] = useState<Map<string, string>>(new Map())
   const [drafts, setDrafts] = useState<ReceiptDraft[]>([])
@@ -88,12 +92,12 @@ export function ReceiptBox({ transactionId, amount, count, total, onChanged }: {
   }, [transactionId])
 
   useEffect(() => {
-    if (isStaff) void load()
-  }, [isStaff, load])
+    if (canView) void load()
+  }, [canView, load])
 
-  if (!isStaff) {
+  if (!canView || (!isStaff && list.length === 0)) {
     if (!count) return null
-    return <p className="small">🧾 증빙 {count}장{total != null && ` · 영수증 합계 ${formatWon(total)}`} <span className="muted">(영수증 사진은 운영진만 볼 수 있습니다)</span></p>
+    return <p className="small">🧾 증빙 {count}장{total != null && ` · 영수증 합계 ${formatWon(total)}`} {!canView && <span className="muted">(영수증 사진은 운영진만 볼 수 있습니다)</span>}</p>
   }
   if (missing) {
     return isAdmin ? <p className="muted small">🧾 영수증을 붙이려면 업데이트 SQL(20261227000100_transaction_receipts.sql)을 실행하세요.</p> : null
