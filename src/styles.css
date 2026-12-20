@@ -638,3 +638,22 @@ html.big-text .stat-label { color: var(--text); }
 .birthday-row select:first-child { flex: 1.3; }
 .birthday-cal-row { display: flex; align-items: center; gap: 10px; margin-top: 6px; flex-wrap: wrap; }
 .birthday-cal button { padding: 6px 16px; }
+
+/* 올해 결산 보고 */
+.year-report { margin-top: 8px; }
+.year-report h4 { margin: 18px 0 6px; font-size: 0.98rem; }
+.yr-title { font-size: 1.15rem; margin: 4px 0 2px; }
+.yr-period { margin: 0 0 10px; }
+.yr-ledger th { text-align: left; font-weight: 600; }
+.yr-ledger td { text-align: right; }
+.yr-ledger .yr-in td { color: #1d6b3a; }
+.yr-ledger .yr-out td { color: #b42318; }
+.yr-ledger .yr-close th, .yr-ledger .yr-close td { font-weight: 800; border-top: 2px solid var(--text); font-size: 1.05rem; }
+.year-report .table td.money { text-align: right; white-space: nowrap; }
+.yr-sum td { border-top: 1px solid var(--line); }
+.yr-checks { padding-left: 18px; margin: 0; display: grid; gap: 6px; }
+.year-settlement .btn-row { margin-top: 12px; }
+@media print {
+  body.print-year-report .page > *:not(.year-settlement) { display: none !important; }
+  body.print-year-report .year-settlement { border: 0; padding: 0; }
+}

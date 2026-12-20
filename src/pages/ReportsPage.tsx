@@ -9,6 +9,7 @@ import { AdminButton } from '../components/AdminButton'
 import { YearPicker } from '../components/YearPicker'
 import { downloadCsv } from '../lib/csv'
 import { useOrg } from '../lib/org'
+import { YearSettlement } from '../components/YearSettlement'
 
 interface Summary {
   year: number
@@ -77,6 +78,7 @@ export function ReportsPage() {
         {sum && <ExportButtons year={year} sum={sum} />}
       </div>
       <h2 className="print-only">{year}년 {org.org_name} 수입·지출 보고</h2>
+      <YearSettlement year={year} />
       {error && <div className="alert alert-error">{error}</div>}
       {loading && !sum ? <p className="muted">불러오는 중…</p> : sum && (
         <>
@@ -308,9 +310,9 @@ interface Period {
 }
 
 const PERIOD_STATUS: Record<Period['status'], string> = {
-  open: '진행 중',
-  pending_approval: '감사 승인 대기',
-  closed: '확정',
+  open: '마감 전',
+  pending_approval: '감사 확인 대기',
+  closed: '마감 확정',
 }
 
 function FiscalPeriods({ year, onChanged }: { year: number; onChanged: () => void }) {
@@ -343,16 +345,17 @@ function FiscalPeriods({ year, onChanged }: { year: number; onChanged: () => voi
   return (
     <section className="card">
       <div className="card-head">
-        <h3>결산</h3>
-        <AdminButton variant="secondary" className="btn-sm" onClick={() => setCreating((v) => !v)}>결산 기간 만들기</AdminButton>
+        <h3>🔒 장부 마감 <span className="muted small">(선택)</span></h3>
+        <AdminButton variant="secondary" className="btn-sm" onClick={() => setCreating((v) => !v)}>마감할 기간 만들기</AdminButton>
       </div>
       <p className="muted small">
-        관리자가 <b>결산 요청</b>을 하면 그 기간 거래가 잠기고, <b>감사</b>가 확인 후 <b>승인(확정)</b>합니다.
-        확정된 기간의 거래는 고칠 수 없고, 잘못된 것은 정정 거래로 바로잡습니다.
+        총회 보고가 끝난 뒤, 그 해 장부를 <b>아무도 고칠 수 없게 잠그는</b> 기능입니다. 쓰지 않아도 됩니다.
+        관리자가 <b>마감 요청</b>을 하면 그 기간 거래가 잠기고, <b>감사</b>가 확인 후 <b>승인</b>하면 마감이 확정됩니다.
+        마감된 기간에서 틀린 것을 찾으면 옛 기록을 고치지 않고 올해 날짜로 정정 거래를 남깁니다.
       </p>
       {error && <div className="alert alert-error">{error}</div>}
       {creating && <PeriodForm year={year} onCancel={() => setCreating(false)} onSaved={() => { setCreating(false); void load() }} />}
-      {rows.length === 0 ? <p className="muted">아직 결산 기간이 없습니다.</p> : (
+      {rows.length === 0 ? <p className="muted small">아직 마감한 기간이 없습니다.</p> : (
         <ul className="list">
           {rows.map((p) => (
             <li key={p.id} className="list-item list-item-col">
@@ -362,7 +365,7 @@ function FiscalPeriods({ year, onChanged }: { year: number; onChanged: () => voi
               </div>
               {p.summary && (
                 <p className="small">
-                  요청 시점 합계: 수입 {formatWon(p.summary.income_total)} · 지출 {formatWon(p.summary.expense_total)} · 거래 {p.summary.transaction_count}건
+                  마감 요청 때 합계: 수입 {formatWon(p.summary.income_total)} · 지출 {formatWon(p.summary.expense_total)} · 거래 {p.summary.transaction_count}건
                 </p>
               )}
               {p.requested_at && <span className="muted small">요청: {nameOf(names, p.requested_by)} · {formatDateTime(p.requested_at)}</span>}
@@ -371,8 +374,8 @@ function FiscalPeriods({ year, onChanged }: { year: number; onChanged: () => voi
               <div className="btn-row">
                 {p.status === 'open' && (
                   <AdminButton className="btn-sm" onClick={() => act('request_fiscal_close', { p_period_id: p.id },
-                    `"${p.name}" 결산을 요청할까요?\n요청하면 ${p.start_date} ~ ${p.end_date} 거래를 더 이상 추가·수정할 수 없습니다(감사가 반려하면 풀립니다).`)}>
-                    결산 요청
+                    `"${p.name}" 장부 마감을 요청할까요?\n요청하면 ${p.start_date} ~ ${p.end_date} 거래를 더 이상 추가·수정할 수 없습니다(감사가 반려하면 풀립니다).`)}>
+                    마감 요청
                   </AdminButton>
                 )}
                 {p.status === 'pending_approval' && (
@@ -401,7 +404,7 @@ function FiscalPeriods({ year, onChanged }: { year: number; onChanged: () => voi
 }
 
 function PeriodForm({ year, onCancel, onSaved }: { year: number; onCancel: () => void; onSaved: () => void }) {
-  const [name, setName] = useState(`${year}년 결산`)
+  const [name, setName] = useState(`${year}년 장부 마감`)
   const [start, setStart] = useState(`${year}-01-01`)
   const [end, setEnd] = useState(`${year}-12-31`)
   const [busy, setBusy] = useState(false)

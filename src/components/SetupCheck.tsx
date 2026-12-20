@@ -100,6 +100,13 @@ const UPDATES: Update[] = [
     done: '생일 설치 완료',
     probe: async () => !(await supabase.from('members').select('birth_lunar').limit(1)).error,
   },
+  {
+    file: '20261230000100_year_settlement.sql',
+    what: '올해 결산 자동 정리',
+    done: '올해 결산 설치 완료',
+    // 잘못된 연도로 부르면 "연도가 올바르지 않습니다"만 돌아온다
+    probe: async () => !missingFn((await supabase.rpc('get_year_settlement', { p_year: 1 })).error),
+  },
 ]
 
 /** 관리자 대시보드: 아직 실행하지 않은 업데이트 SQL 안내 (휴대폰에서도 「복사 → 붙여넣기 → Run」 한 번이면 끝) */
