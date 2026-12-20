@@ -8,6 +8,9 @@ export default defineConfig(({ mode }) => {
   const appName = env.VITE_APP_NAME || '동창회'
   // index.html 의 %VITE_APP_NAME% 치환용(값이 없을 때 기본값)
   process.env.VITE_APP_NAME = appName
+  // 사이트 대표 주소(카톡 미리보기 그림 주소, 예전 주소에서 옮겨 가기). site.config.json 에서 바꾼다
+  const site = JSON.parse(readFileSync(new URL('./site.config.json', import.meta.url), 'utf8')) as { siteUrl: string }
+  process.env.VITE_SITE_URL = (env.VITE_SITE_URL || site.siteUrl).replace(/\/+$/, '')
 
   // 화면 아래 버전 표시: package.json 버전 + 만든 날(한국 시간)
   const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string }

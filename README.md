@@ -8,7 +8,7 @@
 
 - 화면: React + TypeScript + Vite (모바일 우선 반응형, PWA)
 - 서버: Supabase (PostgreSQL 데이터베이스, 로그인, 파일 저장소, 행 수준 보안 RLS)
-- 배포: Vercel
+- 배포: Cloudflare Pages (예전: Vercel)
 
 ---
 
@@ -18,7 +18,7 @@
    - [1-1. Supabase 키 확인](#1-1-supabase-키-확인)
    - [1-2. 데이터베이스 설치 (SQL Editor)](#1-2-데이터베이스-설치-sql-editor)
    - [1-3. 로그인(이메일) 설정](#1-3-로그인이메일-설정)
-   - [1-4. Vercel 배포](#1-4-vercel-배포)
+   - [1-4. 사이트 올리기 (Cloudflare Pages)](#1-4-사이트-올리기-cloudflare-pages)
    - [1-5. 첫 최고관리자 지정](#1-5-첫-최고관리자-지정)
    - [1-6. 운영진 지정과 회원 승인](#1-6-운영진-지정과-회원-승인)
    - [1-7. 휴대폰 홈 화면에 설치](#1-7-휴대폰-홈-화면에-설치)
@@ -33,12 +33,12 @@
 
 ## 1. 처음 설치하기
 
-준비물: 이 저장소가 있는 **GitHub 계정**, **Supabase 계정**(프로젝트 `uxnsufeopzlowprvzbtq` 생성 완료), **Vercel 계정**(GitHub 계정으로 가입 가능).
+준비물: 이 저장소가 있는 **GitHub 계정**, **Supabase 계정**(프로젝트 `uxnsufeopzlowprvzbtq` 생성 완료), **Cloudflare 계정**(무료).
 
 전체 흐름은 다음과 같습니다. 순서대로 따라 하세요.
 
 ```
-Supabase 키 확인 → DB 설치(SQL 붙여넣기) → 로그인 설정 → Vercel 배포 → 앱에서 가입 → 최고관리자 지정
+Supabase 키 확인 → DB 설치(SQL 붙여넣기) → 로그인 설정 → 사이트 올리기(Cloudflare Pages) → 앱에서 가입 → 최고관리자 지정
 ```
 
 ### 1-1. Supabase 키 확인
@@ -49,7 +49,7 @@ Supabase 키 확인 → DB 설치(SQL 붙여넣기) → 로그인 설정 → Ver
    - **Project URL**: `https://uxnsufeopzlowprvzbtq.supabase.co`
    - **anon public** 키 (`eyJ...`로 시작하는 긴 문자열). 화면에 "Publishable key"(`sb_publishable_...`)만 보이면 그것을 써도 됩니다.
 
-> ⚠️ **`service_role` 키(또는 Secret key)는 절대 앱이나 Vercel에 넣지 마세요.** 이 키는 모든 보안 규칙을 무시합니다.
+> ⚠️ **`service_role` 키(또는 Secret key)는 절대 앱이나 Cloudflare·Vercel 환경변수에 넣지 마세요.** 이 키는 모든 보안 규칙을 무시합니다.
 > 앱에 넣는 anon 키는 공개되어도 괜찮도록 설계되어 있습니다(실제 보안은 데이터베이스의 RLS 규칙이 담당).
 
 ### 1-2. 데이터베이스 설치 (SQL Editor)
@@ -74,37 +74,56 @@ Supabase 키 확인 → DB 설치(SQL 붙여넣기) → 로그인 설정 → Ver
 1. Supabase 왼쪽 메뉴 **Authentication** → **Sign In / Providers**(또는 **Providers**) → **Email**이 켜져 있는지 확인합니다.
    - **Confirm email**(이메일 인증)은 **끕니다.** 회원이 이메일 없이 **아이디로 가입**하려면 꺼야 합니다. ([아이디로 가입](#아이디로-가입-일반-회원) 참고)
      - 켜 두면 아이디 가입이 막히고 이메일 가입만 됩니다. (켜 두면 남의 이메일로 가입하는 것을 막아 주지만, 어차피 관리자 승인을 거쳐야 쓸 수 있으니 꺼도 안전합니다)
-2. **Authentication** → **URL Configuration**으로 갑니다. (Vercel 배포 후 주소가 생기면 다시 와서 채웁니다.)
-   - **Site URL**: Vercel 주소. 예) `https://내프로젝트.vercel.app`
+2. **Authentication** → **URL Configuration**으로 갑니다. (사이트를 올려 주소가 생기면 다시 와서 채웁니다.)
+   - **Site URL**: 사이트 주소. 예) `https://내프로젝트.pages.dev`
    - **Redirect URLs**에 **Add URL**로 아래를 추가합니다.
-     - `https://내프로젝트.vercel.app/**`
+     - `https://내프로젝트.pages.dev/**`
      - (개발용) `http://localhost:5173/**`
    - 이 설정이 없으면 인증 메일·비밀번호 재설정 메일의 링크가 엉뚱한 주소로 갑니다.
 3. (회원이 많아지면) Supabase 기본 메일 발송은 **시간당 몇 통으로 제한**됩니다. 실제 운영 전에 **Authentication → Emails → SMTP Settings**에서 Gmail·네이버웍스·SendGrid 등 자체 메일 서버(SMTP)를 연결하세요.
 4. (선택) **Authentication → Emails → Templates**에서 인증 메일 제목·내용을 한국어로 바꿀 수 있습니다.
 
-### 1-4. Vercel 배포
+### 1-4. 사이트 올리기 (Cloudflare Pages)
 
-1. <https://vercel.com> 에 GitHub 계정으로 로그인합니다.
-2. **Add New… → Project**를 누르고, 목록에서 이 저장소(`school`)의 **Import**를 누릅니다.
-   - 저장소가 안 보이면 **Adjust GitHub App Permissions**에서 저장소 접근을 허용합니다.
-3. 설정 화면에서:
-   - **Framework Preset**: `Vite` (자동 선택됨)
-   - **Root Directory**: 그대로 (`./`)
-   - **Environment Variables**(환경변수): **입력하지 않아도 됩니다.** Supabase 주소와 공개용(publishable) 키가 코드(`src/lib/supabase.ts`)에 기본값으로 들어 있습니다. 앱 이름을 바꾸거나 다른 Supabase 프로젝트에 연결할 때만 아래 값을 추가하세요.
+돈을 받는 서비스에도 무료로 쓸 수 있는 **Cloudflare Pages**에 올립니다. (예전에는 Vercel을 썼습니다. 옮기는 법은 아래 「Vercel에서 옮기기」)
 
-     | Key(이름) | Value(값) |
+1. <https://dash.cloudflare.com> 에 가입하고 로그인합니다(무료).
+2. 왼쪽 메뉴 **Workers & Pages** → **Create**(만들기) → **Pages** 탭 → **Import an existing Git repository**(Git 저장소 가져오기)를 누릅니다.
+   - 화면이 「Workers」로 시작하면, 아래쪽의 **Pages** 또는 「Looking to deploy Pages? Get started」를 찾으세요.
+3. **Connect GitHub** → GitHub 로그인 → 이 저장소(`school`)만 접근을 허용 → 목록에서 `school`을 고르고 **Begin setup**.
+4. 설정 화면에서:
+   - **Project name**: 사이트 주소가 됩니다. 예) `moim` → `https://moim.pages.dev` (이미 있으면 다른 이름)
+   - **Production branch**: `main`
+   - **Framework preset**: `Vite` (없으면 `None`)
+   - **Build command**: `npm run build`
+   - **Build output directory**: `dist`
+   - **Environment variables**: 입력하지 않아도 됩니다. Supabase 주소와 공개용(publishable) 키가 코드(`src/lib/supabase.ts`)에 들어 있습니다. 바꿀 때만 아래 값을 넣습니다.
+
+     | 이름 | 값 |
      |---|---|
-     | `VITE_APP_NAME` | 앱 이름 (예: `○○고 30회 동창회`) — 선택 |
-     | `VITE_SUPABASE_URL` | 다른 프로젝트에 연결할 때만 |
-     | `VITE_SUPABASE_ANON_KEY` | 다른 프로젝트에 연결할 때만 (publishable/anon 키) |
+     | `VITE_APP_NAME` | 사이트 이름(여러 모임일 때 로그인 화면 제목) — 선택 |
+     | `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY` | 다른 Supabase 프로젝트에 연결할 때만 |
 
-4. **Deploy**를 누르고 1~2분 기다리면 `https://프로젝트명.vercel.app` 주소가 생깁니다.
-5. 이 주소를 **1-3의 Site URL / Redirect URLs**에 넣고 저장합니다.
+5. **Save and Deploy**를 누르고 2~3분 기다리면 `https://프로젝트명.pages.dev` 주소가 생깁니다.
+6. 이 주소를 **1-3의 Site URL / Redirect URLs**에 넣고 저장합니다.
+7. 저장소의 `site.config.json` 안 `siteUrl`을 이 주소로 바꿉니다(카톡 미리보기 그림 주소).
 
-> - Vercel은 기본적으로 GitHub의 **기본 브랜치(main)** 를 배포합니다. 작업 브랜치(`claude/...`)의 내용을 쓰려면 GitHub에서 Pull Request를 만들어 main에 합치거나(Merge), Vercel **Settings → Git → Production Branch**를 바꾸세요.
-> - 환경변수를 나중에 바꿨다면 **Deployments → 최신 배포의 ⋯ → Redeploy**를 눌러야 반영됩니다.
-> - 화면에 "설정이 필요합니다"가 나오면 환경변수가 빠졌거나 오타가 있는 것입니다.
+> - GitHub의 `main`에 새 내용이 올라가면 Cloudflare가 자동으로 다시 만들어 올립니다.
+> - 환경변수를 나중에 바꿨다면 **Deployments → 최신 배포 → Retry deployment**를 눌러야 반영됩니다.
+> - 화면에 "설정이 필요합니다"가 나오면 환경변수에 오타가 있는 것입니다.
+> - 서버 쪽 Node 버전은 저장소의 `.node-version`(22)을 따릅니다.
+
+### Vercel에서 옮기기 (이미 Vercel로 쓰던 경우)
+
+1. 위 1-4대로 Cloudflare Pages에 올립니다. Vercel은 **아직 지우지 않습니다.**
+2. Supabase → **Authentication → URL Configuration**
+   - **Site URL**을 새 주소로 바꿉니다.
+   - **Redirect URLs**에 `https://새주소/**`를 **추가**합니다. 예전 주소 줄은 옮기는 동안 남겨 둡니다.
+3. `site.config.json`의 `siteUrl`을 새 주소로 바꿔 올립니다.
+   - 그러면 예전 주소(`….vercel.app`)로 들어온 사람은 **같은 화면의 새 주소로 자동으로 옮겨집니다.** 단톡방 초대 링크, 「내 회비 확인」 링크도 그대로 이어집니다.
+   - 로그인은 주소마다 따로라서, 새 주소에서 **한 번 다시 로그인**해야 합니다. 홈 화면에 앱을 추가해 둔 회원은 새 주소에서 다시 추가하면 됩니다.
+4. 카카오 로그인을 쓴다면 [카카오 개발자](https://developers.kakao.com) → 내 애플리케이션 → 플랫폼 → Web 사이트 도메인에 새 주소를 추가합니다.
+5. 한두 달 지나 예전 주소로 들어오는 사람이 없어지면 Vercel 프로젝트를 지웁니다. 지우기 전까지는 Vercel이 **옮겨 주는 역할**만 합니다.
 
 ### 1-5. 첫 최고관리자 지정
 
@@ -360,7 +379,7 @@ Supabase 키 확인 → DB 설치(SQL 붙여넣기) → 로그인 설정 → Ver
 - 이미 로그인한 사람이 다른 모임의 초대 링크를 누르면 「이 모임에 들어가기」 버튼이 나옵니다.
 - 카톡 알림 문구의 링크에는 모임 표시(`org=`)가 붙어, 여러 모임에 든 사람도 맞는 모임 화면으로 열립니다.
 - 한 사람이 만들 수 있는 모임은 3개까지입니다.
-- 모임이 여러 개가 되면 **로그인 화면 제목**은 특정 모임 이름 대신 사이트 이름(Vercel 환경변수 `VITE_APP_NAME`, 없으면 「동창회」)으로 나옵니다. 로그인하면 각자 자기 모임 이름이 보입니다.
+- 모임이 여러 개가 되면 **로그인 화면 제목**은 특정 모임 이름 대신 사이트 이름(환경변수 `VITE_APP_NAME`, 없으면 「동창회」)으로 나옵니다. 로그인하면 각자 자기 모임 이름이 보입니다.
 - 한 모임에서 탈퇴해도 다른 모임에 남아 있으면 계정은 지워지지 않습니다.
 
 **모임 삭제 (최고관리자만)**
@@ -444,7 +463,7 @@ https://school-bsl3.vercel.app/intro?coupon=FREE-XXXX-XXXX
 
 - 주소: `사이트주소/terms`, `사이트주소/privacy`. 로그인 화면·가입 화면·메뉴 아래·모임 만들기 화면에 링크가 있습니다.
 - 운영자 이름·문의 이메일·사업자 정보는 `src/lib/legal.ts` 맨 위의 `LEGAL` 값만 바꾸면 두 문서에 함께 반영됩니다. **사업자등록을 하면 꼭 채우세요.**
-- 이 문서는 지금 앱이 실제로 하는 일(수집 항목, 탈퇴 시 파기, Supabase·Vercel 사용 등)에 맞춰 쓴 **초안**입니다. 유료 결제를 시작하기 전에 결제·환불 조항을 더하고 전문가 검토를 받는 것을 권합니다.
+- 이 문서는 지금 앱이 실제로 하는 일(수집 항목, 탈퇴 시 파기, Supabase·Cloudflare 사용 등)에 맞춰 쓴 **초안**입니다. 유료 결제를 시작하기 전에 결제·환불 조항을 더하고 전문가 검토를 받는 것을 권합니다.
 - 화면 맨 아래에 앱 버전(예: `v1.0.0 · 2026.12.20`)이 보입니다. 날짜는 사이트를 마지막으로 올린 날입니다.
 
 ## 모임 정보 바꾸기 (동창회 외 모임에도 쓰기)
@@ -638,10 +657,10 @@ https://school-bsl3.vercel.app/intro?coupon=FREE-XXXX-XXXX
 
 | 증상 | 해결 |
 |---|---|
-| 앱에 "설정이 필요합니다"가 나옴 | Vercel 환경변수 `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` 확인 후 **Redeploy** |
+| 앱에 "설정이 필요합니다"가 나옴 | Cloudflare Pages 환경변수 `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` 확인 후 **Retry deployment** |
 | 가입 시 "가입 처리 중 오류" | DB 설치(1-2)가 안 되었거나, 개인정보 동의 체크가 빠졌는지 확인 |
 | 인증 메일이 안 옴 | 스팸함 확인 → 기본 메일 발송 한도(시간당 몇 통) 초과일 수 있음 → SMTP 설정(1-3) |
-| 인증 메일 링크가 localhost로 감 | **Authentication → URL Configuration**의 Site URL을 Vercel 주소로 변경 |
+| 인증 메일 링크가 localhost로 감 | **Authentication → URL Configuration**의 Site URL을 사이트 주소로 변경 |
 | 아이디 가입 때 "아직 아이디 가입이 켜져 있지 않습니다" | Supabase **Authentication → Sign In / Providers → Email** 의 **Confirm email** 끄기 |
 | 아이디 회원이 비밀번호를 잊음 | 관리자 설정 → 역할 관리 → **비밀번호 초기화** ([아이디로 가입](#아이디로-가입-일반-회원)) |
 | 로그인하면 계속 "승인 대기" | 관리자가 승인해야 합니다. 첫 관리자라면 1-5 진행 |
