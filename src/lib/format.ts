@@ -36,6 +36,8 @@ export function errorMessage(err: unknown): string {
     [/Email not confirmed/i, '이메일 인증이 아직 완료되지 않았습니다. 메일함의 인증 링크를 눌러주세요.'],
     [/User already registered/i, '이미 가입된 이메일입니다. 로그인하거나 비밀번호 찾기를 이용하세요.'],
     [/Password should be at least/i, '비밀번호가 너무 짧습니다.'],
+    [/Email signups are disabled|Email logins are disabled/i, '지금은 가입·로그인이 꺼져 있습니다. 운영진에게 알려주세요. (운영진: Supabase → Authentication → Sign In / Providers → Email 을 켜기)'],
+    [/Signups not allowed/i, '지금은 새 가입을 받지 않습니다. 운영진에게 알려주세요. (운영진: Supabase → Authentication → Sign In / Providers → Allow new users to sign up 켜기)'],
     [/rate limit/i, '요청이 너무 많습니다. 잠시 후 다시 시도하세요.'],
     [/Database error saving new user/i, '가입 처리 중 오류가 발생했습니다. 개인정보 동의 여부를 확인하고 다시 시도하세요.'],
     [/row-level security/i, '권한이 없습니다.'],
