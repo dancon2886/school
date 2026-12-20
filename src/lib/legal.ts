@@ -10,7 +10,7 @@ export const LEGAL = {
   /** 개인정보 보호책임자 이름 */
   privacyOfficer: '서비스 운영자',
   /** 문의 이메일. 비어 있으면 「건의」 메뉴로 안내한다 */
-  contactEmail: '',
+  contactEmail: 'dancon2886@gmail.com',
   /** 사업자 정보(사업자등록 뒤에 채움) */
   business: '',
   /** 데이터가 저장되는 곳(Supabase 프로젝트 지역) */
