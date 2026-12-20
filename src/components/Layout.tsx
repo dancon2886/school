@@ -20,7 +20,7 @@ export function Layout() {
   const { big } = useDisplay()
   const label = (m: { path: string; label: string }) => (big && EASY_MENU_LABEL[m.path]) || m.label
   const current = MENU.find((m) => m.path === location.pathname || (m.path !== '/' && location.pathname.startsWith(m.path + '/')))
-  const title = (current && label(current)) ?? (location.pathname === '/me' ? '내 정보' : location.pathname === '/menu' ? '전체 메뉴' : location.pathname === '/notifications' ? '알림' : location.pathname === '/handover' ? '운영진 넘겨주기' : org.org_name)
+  const title = (current && label(current)) ?? (location.pathname === '/me' ? '내 정보' : location.pathname === '/menu' ? '전체 메뉴' : location.pathname === '/notifications' ? '알림' : location.pathname === '/handover' ? '운영진 넘겨주기' : location.pathname === '/plan' ? '요금제·쿠폰' : org.org_name)
   const unread = useUnreadCount(member?.id, location.pathname)
   useAutoMonthlyDues(member?.id)
 
@@ -46,6 +46,10 @@ export function Layout() {
           <NavLink to="/me" className="side-link">
             <span className="side-icon" aria-hidden>🙂</span>
             {member?.name ?? '내 정보'} <RoleBadge role={role} />
+          </NavLink>
+          <NavLink to="/plan" className="side-link">
+            <span className="side-icon" aria-hidden>💎</span>
+            요금제·쿠폰
           </NavLink>
           <TextSizeButton className="btn btn-ghost btn-block" withText />
           <button type="button" className="btn btn-ghost btn-block" onClick={signOut}>로그아웃</button>

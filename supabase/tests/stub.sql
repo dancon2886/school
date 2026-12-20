@@ -12,7 +12,7 @@ grant execute on function auth.uid() to anon, authenticated, service_role;
 create schema storage;
 grant usage on schema storage to anon, authenticated, service_role;
 create table storage.buckets(id text primary key, name text, public bool, file_size_limit bigint, allowed_mime_types text[]);
-create table storage.objects(id uuid primary key default gen_random_uuid(), bucket_id text, name text, owner uuid);
+create table storage.objects(id uuid primary key default gen_random_uuid(), bucket_id text, name text, owner uuid, metadata jsonb);
 alter table storage.objects enable row level security;
 grant all on storage.objects to anon, authenticated;
 grant usage on schema public to anon, authenticated, service_role;

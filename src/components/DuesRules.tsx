@@ -7,6 +7,8 @@ import { errorMessage, formatDate, formatDateTime, formatWon } from '../lib/form
 import { currentMonth, currentYear, cycleOf, monthRanges, CYCLE_LABEL, parseWon, type DuesPolicy, type DuesType } from '../lib/dues'
 import { AdminButton } from './AdminButton'
 import { YearPicker } from './YearPicker'
+import { isLockedByPlan, usePlan } from '../lib/plan'
+import { Link } from 'react-router-dom'
 
 interface TypeStat {
   /** 부과받은 회원 수 */
@@ -24,6 +26,7 @@ interface TypeStat {
 export function DuesRules() {
   const { role } = useAuth()
   const isAdmin = hasPermission(role, 'admin')
+  const planLocked = isLockedByPlan(usePlan().plan)
   const isStaff = hasPermission(role, 'staff')
   const [year, setYear] = useState(currentYear())
   const [types, setTypes] = useState<DuesType[]>([])
@@ -193,12 +196,14 @@ export function DuesRules() {
             {cycleOf(t) === 'monthly' && (
               <div className={`auto-dues ${t.auto_monthly ? 'is-on' : ''}`}>
                 <label className="checkbox">
-                  <input type="checkbox" checked={!!t.auto_monthly} disabled={!isAdmin || t.auto_monthly === undefined || !t.is_active}
+                  <input type="checkbox" checked={!!t.auto_monthly} disabled={!isAdmin || t.auto_monthly === undefined || !t.is_active || (planLocked && !t.auto_monthly)}
                     onChange={() => toggleAuto(t, pol)} />
                   <span>
                     <b>매월 1일 자동 부과</b>
                     <span className="muted small">
-                      {t.auto_monthly === undefined
+                      {planLocked
+                        ? <>💎 유료 요금제(기본·넉넉) 기능입니다. 무료 요금제에서는 「부과하기」로 직접 부과해요. <Link to="/plan">요금제 보기</Link></>
+                        : t.auto_monthly === undefined
                         ? '업데이트 SQL(20270110)을 실행하면 쓸 수 있어요.'
                         : t.auto_monthly
                           ? '매달 1일에 그달 회비가 승인 회원에게 자동으로 생겨요. 새해에는 작년 금액을 이어서 써요.'

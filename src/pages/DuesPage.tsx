@@ -18,6 +18,7 @@ import { DuesLinkShare } from '../components/DuesLinkShare'
 import { DuesReminderMessages, type UnpaidRow } from '../components/DuesReminderMessages'
 import { monthStates, StampBoard } from '../components/HomeParts'
 import { DuesStartBox } from '../components/DuesStart'
+import { PaidGate } from '../components/PlanParts'
 import { useDisplay } from '../lib/display'
 
 const ASSESSMENT_COLS = 'id, member_id, dues_type_id, fiscal_year, period_label, amount, paid_amount, status, due_date, waived_reason, note'
@@ -231,10 +232,12 @@ function DuesStatus() {
                 })}
               </div>
             )}
-            {viewList.some((a) => dueNow(a) > 0) && (
-              <ReminderButton year={year} month={month} unpaidMembers={new Set(viewList.filter((a) => dueNow(a) > 0).map((a) => a.member_id)).size} />
-            )}
-            <DuesReminderMessages year={year} month={month} rows={unpaidRows} typeName={typeName} />
+            <PaidGate feature="미납 안내" adminOnly>
+              {viewList.some((a) => dueNow(a) > 0) && (
+                <ReminderButton year={year} month={month} unpaidMembers={new Set(viewList.filter((a) => dueNow(a) > 0).map((a) => a.member_id)).size} />
+              )}
+              <DuesReminderMessages year={year} month={month} rows={unpaidRows} typeName={typeName} />
+            </PaidGate>
           </section>
 
           {viewList.length > 0 && (
@@ -469,7 +472,7 @@ function MemberDues({ list, memberName, typeName, onChanged, start }: {
         </div>
       )}
       <DuesStartBox memberId={list[0].member_id} memberName={memberName} start={start} onChanged={onChanged} />
-      <DuesLinkShare memberId={list[0].member_id} memberName={memberName} />
+      <PaidGate feature="회비 확인 링크" adminOnly><DuesLinkShare memberId={list[0].member_id} memberName={memberName} /></PaidGate>
     </div>
   )
 }

@@ -40,6 +40,7 @@ export function errorMessage(err: unknown): string {
     [/Signups not allowed/i, '지금은 새 가입을 받지 않습니다. 운영진에게 알려주세요. (운영진: Supabase → Authentication → Sign In / Providers → Allow new users to sign up 켜기)'],
     [/rate limit/i, '요청이 너무 많습니다. 잠시 후 다시 시도하세요.'],
     [/Database error saving new user/i, '가입 처리 중 오류가 발생했습니다. 개인정보 동의 여부를 확인하고 다시 시도하세요.'],
+    [/plan storage limit/i, '사진 저장 공간이 다 찼습니다. 메뉴의 「요금제·쿠폰」에서 요금제를 올리거나 쿠폰을 등록해 주세요.'],
     [/row-level security/i, '권한이 없습니다.'],
     [/permission denied/i, '권한이 없습니다.'],
     [/Failed to fetch|NetworkError/i, '서버에 연결할 수 없습니다. 인터넷 연결을 확인하세요.'],

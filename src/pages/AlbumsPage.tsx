@@ -4,6 +4,9 @@ import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
 import { hasPermission } from '../lib/roles'
 import { errorMessage, formatDate } from '../lib/format'
+import { PLAN_CHANGED, usePlan, type OrgPlan } from '../lib/plan'
+
+const PHOTO_FULL = '사진 저장 공간이 다 찼습니다. 메뉴의 「요금제·쿠폰」에서 요금제를 올리거나 쿠폰을 등록해 주세요.'
 import { AdminButton } from '../components/AdminButton'
 
 interface Album {
@@ -148,6 +151,7 @@ function AlbumDetail({ albumId }: { albumId: string }) {
   const [editing, setEditing] = useState(false)
   const [viewIndex, setViewIndex] = useState<number | null>(null)
   const [progress, setProgress] = useState<string | null>(null)
+  const { plan } = usePlan()
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -175,6 +179,7 @@ function AlbumDetail({ albumId }: { albumId: string }) {
     e.target.value = ''
     if (!album || files.length === 0) return
     setError(null)
+    if (plan && plan.photo_bytes >= plan.max_photo_bytes) return setError(PHOTO_FULL)
     const failed: string[] = []
     let firstId: string | null = null
     for (let i = 0; i < files.length; i++) {
@@ -183,7 +188,18 @@ function AlbumDetail({ albumId }: { albumId: string }) {
         const id = await uploadOne(album.id, files[i])
         firstId ??= id
       } catch (err) {
-        failed.push(`${files[i].name}: ${errorMessage(err)}`)
+        const text = errorMessage(err)
+        // 사진 용량이 차면 서버가 「권한 없음」으로 막는다: 그 뒤 사진도 같으니 멈춘다
+        const now = text === '권한이 없습니다.' ? (await supabase.rpc('org_plan')).data as OrgPlan | null : null
+        if (now && now.photo_bytes >= now.max_photo_bytes) {
+          window.dispatchEvent(new Event(PLAN_CHANGED))
+          failed.push(...files.slice(i).map((f) => f.name))
+          setProgress(null)
+          setError(`${PHOTO_FULL}\n올리지 못한 사진 ${files.length - i}장`)
+          void load()
+          return
+        }
+        failed.push(`${files[i].name}: ${text}`)
       }
     }
     // 표지가 없으면 처음 올린 사진을 표지로

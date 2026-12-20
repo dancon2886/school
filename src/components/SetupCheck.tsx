@@ -199,6 +199,12 @@ const UPDATES: Update[] = [
       return !error && data === false && (await supabase.rpc('approve_fiscal_close', { p_period_id: '00000000-0000-0000-0000-000000000000' })).error?.code === 'PGRST202'
     },
   },
+  {
+    file: '20270114000100_plans_and_coupons.sql',
+    what: '요금제(무료·기본·넉넉)와 쿠폰',
+    done: '쿠폰 코드',
+    probe: async () => !missingFn((await supabase.rpc('org_plan')).error),
+  },
 ]
 
 /** 관리자 홈 화면: 아직 실행하지 않은 업데이트 SQL 안내 (휴대폰에서도 「복사 → 붙여넣기 → Run」 한 번이면 끝) */

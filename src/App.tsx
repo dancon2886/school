@@ -34,6 +34,7 @@ import { HandoverPage } from './pages/HandoverPage'
 import { BylawsPage } from './pages/BylawsPage'
 import { MeetingsPage } from './pages/MeetingsPage'
 import { NewOrgPage } from './pages/NewOrgPage'
+import { PlanPage } from './pages/PlanPage'
 
 function FullScreenLoading() {
   return (
@@ -104,6 +105,7 @@ function AppRoutes() {
           <Route path="/albums/:albumId?" element={<MenuGate menuKey="albums"><AlbumsPage /></MenuGate>} />
           <Route path="/reports" element={<MenuGate menuKey="reports"><ReportsPage /></MenuGate>} />
           <Route path="/handover" element={<HandoverPage />} />
+          <Route path="/plan" element={<PlanPage />} />
           <Route path="/bylaws" element={<BylawsPage />} />
           <Route path="/meetings" element={<MeetingsPage />} />
           {MENU.filter((m) => m.comingSoon).map((m) => (

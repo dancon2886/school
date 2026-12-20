@@ -23,6 +23,10 @@ export function MenuPage() {
           <span className="menu-tile-icon" aria-hidden>🙂</span>
           <span>내 정보</span>
         </Link>
+        <Link to="/plan" className="menu-tile card">
+          <span className="menu-tile-icon" aria-hidden>💎</span>
+          <span>요금제·쿠폰</span>
+        </Link>
       </div>
       <button type="button" className="btn btn-ghost btn-block" onClick={signOut}>로그아웃</button>
     </div>

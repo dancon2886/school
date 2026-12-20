@@ -9,6 +9,7 @@ import { AdminButton } from '../components/AdminButton'
 import { YearPicker } from '../components/YearPicker'
 import { FinanceReportButton } from '../components/FinanceReport'
 import { BankImport } from '../components/BankImport'
+import { PaidGate } from '../components/PlanParts'
 import { DuesMatching } from '../components/DuesMatching'
 import { eventLabel, useEventOptions } from '../lib/useEventOptions'
 import { ReceiptBox, ReceiptPicker } from '../components/Receipts'
@@ -49,7 +50,7 @@ export function FinancePage() {
           <button type="button" className={view === 'match' ? 'active' : ''} onClick={() => setView('match')}>입금 매칭</button>
         </div>
       )}
-      {view === 'import' ? <BankImport onDone={() => setView('match')} />
+      {view === 'import' ? <PaidGate feature="통장 엑셀 자동 매칭"><BankImport onDone={() => setView('match')} /></PaidGate>
         : view === 'match' ? <DuesMatching />
         : <TxnList />}
     </div>

@@ -8,6 +8,7 @@ import { errorMessage, formatDate } from '../lib/format'
 import { RoleBadge } from '../components/RoleBadge'
 import { TextSizeSetting } from '../components/TextSize'
 import { MyOrgsCard } from '../components/OrgPicker'
+import { PlanCard } from '../components/PlanParts'
 import { accountText, isIdEmail } from '../lib/loginId'
 import { BirthdayInput, birthdayColumns, birthdayError, birthdayFromMember, birthdayText } from '../components/BirthdayInput'
 
@@ -84,6 +85,8 @@ export function MyPage() {
       </section>
 
       <MyOrgsCard />
+
+      <PlanCard />
 
       <TextSizeSetting />
 

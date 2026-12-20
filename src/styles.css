@@ -964,3 +964,58 @@ html.big-text .ms-cell { font-size: 0.8rem; }
 .choose-item:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 .create-org select { font: inherit; }
 .welcome-org { margin: 0; }
+
+/* ---------- 요금제·쿠폰 ---------- */
+.card-head-row { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.plan-status { display: grid; gap: 14px; margin-bottom: 14px; }
+.plan-status-head { display: flex; align-items: center; gap: 14px; }
+.plan-status-head p { margin: 2px 0 0; }
+.plan-status-name { font-size: 1.25rem; }
+/* 도장처럼 찍힌 요금제 이름 */
+.plan-seal {
+  flex: 0 0 auto; display: grid; place-items: center; width: 54px; height: 54px;
+  font-family: var(--display); font-weight: 700; font-size: 1.05rem; letter-spacing: 0.04em;
+  border: 2.5px solid currentColor; border-radius: 10px; transform: rotate(-6deg);
+  color: var(--muted); background: var(--card);
+}
+.plan-seal-basic { color: var(--brand); }
+.plan-seal-plus { color: var(--seal); background: var(--seal-soft); }
+.plan-meter-head { display: flex; justify-content: space-between; gap: 8px; font-size: 0.92rem; margin-bottom: 4px; }
+.plan-meter-bar { height: 8px; border-radius: 99px; background: var(--line); overflow: hidden; }
+.plan-meter-bar i { display: block; height: 100%; border-radius: 99px; background: var(--brand); }
+.plan-meter.near .plan-meter-bar i { background: #d08a00; }
+.plan-meter.full .plan-meter-bar i { background: var(--danger); }
+.plan-meter.full .plan-meter-head b { color: var(--danger); }
+.plan-meter-note { margin: 4px 0 0; color: var(--danger); }
+.plan-discount { margin: 0; padding: 8px 10px; border-radius: 10px; background: var(--warn-soft); }
+.coupon-form { display: grid; gap: 10px; }
+.coupon-form .field { margin: 0; }
+.coupon-form input { font-family: ui-monospace, 'SFMono-Regular', Menlo, monospace; letter-spacing: 0.08em; text-transform: uppercase; }
+.coupon-form .alert { margin: 0; }
+.coupon-form .btn { justify-self: start; }
+
+.paid-notice {
+  display: grid; gap: 6px; justify-items: start; margin: 12px 0; padding: 14px 16px;
+  border: 1px dashed var(--brand); border-radius: var(--radius); background: var(--brand-soft);
+}
+.paid-notice p { margin: 0; }
+.paid-notice .small { color: var(--muted); }
+
+.plan-compare { display: grid; gap: 12px; margin-bottom: 16px; }
+.plan-col { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; }
+.plan-col.is-current { border: 2px solid var(--brand); }
+.plan-col header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.plan-col header h3 { margin: 0; font-size: 1.15rem; }
+.plan-col .pin { color: var(--brand); border-color: var(--brand); }
+.plan-price { margin: 8px 0 0; }
+.plan-price-main { font-size: 1.5rem; }
+.plan-price-sub { margin: 0; }
+.plan-limits, .plan-features { list-style: none; padding: 0; margin: 12px 0 0; display: grid; gap: 4px; font-size: 0.92rem; }
+.plan-limits { padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+.plan-features li::before { content: '✓'; color: var(--brand); font-weight: 700; margin-right: 6px; }
+.plan-features li.is-off { color: var(--muted); }
+.plan-features li.is-off::before { content: '–'; color: var(--muted); }
+.plan-notes { margin: 0; padding-left: 1.2em; display: grid; gap: 6px; }
+@media (min-width: 760px) {
+  .plan-compare { grid-template-columns: repeat(3, 1fr); }
+}

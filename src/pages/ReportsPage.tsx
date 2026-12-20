@@ -6,6 +6,7 @@ import { YearPicker } from '../components/YearPicker'
 import { downloadCsv } from '../lib/csv'
 import { useOrg } from '../lib/org'
 import { YearSettlement } from '../components/YearSettlement'
+import { PaidGate } from '../components/PlanParts'
 
 interface Summary {
   year: number
@@ -74,7 +75,7 @@ export function ReportsPage() {
         {sum && <ExportButtons year={year} sum={sum} />}
       </div>
       <h2 className="print-only">{year}년 {org.org_name} 수입·지출 보고</h2>
-      <YearSettlement year={year} />
+      <PaidGate feature="결산 보고서"><YearSettlement year={year} /></PaidGate>
       {error && <div className="alert alert-error">{error}</div>}
       {loading && !sum ? <p className="muted">불러오는 중…</p> : sum && (
         <>
