@@ -5895,8 +5895,16 @@ begin
   if not exists (select 1 from pg_roles where rolname = 'app_definer') then
     create role app_definer nologin noinherit;
   end if;
-  if not pg_has_role(current_user, 'app_definer', 'MEMBER') then
+  -- Supabase 의 postgres 는 최고 권한이 아니다. 역할을 만들면 "관리" 권한만 생기고
+  -- 그 역할로 바꾸는(SET) 권한은 없으므로, 함수 소유자를 넘길 수 있게 직접 준다.
+  begin
+    execute format('grant app_definer to %I with inherit true, set true', current_user);
+  exception when syntax_error then
+    -- PostgreSQL 15 이하(WITH SET 문법 없음)
     execute format('grant app_definer to %I', current_user);
+  end;
+  if not pg_has_role(current_user, 'app_definer', 'USAGE') then
+    raise exception '현재 계정(%)이 app_definer 역할을 쓸 수 없습니다. SQL Editor 에서 postgres 계정으로 실행하세요.', current_user;
   end if;
 end $$;
 
