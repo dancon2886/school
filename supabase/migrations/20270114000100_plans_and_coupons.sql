@@ -533,6 +533,105 @@ comment on function public.redeem_coupon(text) is 'tenant:bypass 쿠폰 등록(b
 revoke all on function public.redeem_coupon(text) from public, anon;
 grant execute on function public.redeem_coupon(text) to authenticated;
 
+-- 격리 규칙 적용기: 설명(comment)이 'tenant:bypass' 인 함수도 건너뛰는 최신판으로(20270112 를 건너뛴 경우 대비)
+create or replace function public._apply_tenant_rules()
+returns text language plpgsql set search_path = ''
+as $$
+declare
+  -- 모임과 상관없는 표
+  v_skip text[] := array['orgs', 'user_prefs', 'lunar_months'];
+  -- RLS 를 건너뛰는 함수(안에서 모임을 직접 확인한다). 그 밖의 보안 정의자 함수는 모두 app_definer 소유.
+  -- 새로 추가하는 것은 이 목록 대신 comment on function ... is 'tenant:bypass ...' 로 표시한다
+  v_keep text[] := array[
+    '_uid', '_single_org', 'current_org_id', '_x_digest', '_x_random_bytes',
+    'audit_row_change', '_apply_invite', 'handle_new_user', 'apply_member_invite', 'handle_deleted_user',
+    '_anonymize_member', 'admin_reset_password', 'complete_social_signup', 'get_member_invite',
+    'get_dues_by_link', 'bootstrap_super_admin', '_seed_org', '_set_active_org', '_consent_ok',
+    'create_org', 'my_orgs', 'set_active_org', 'join_org_by_invite', '_run_auto_monthly_dues_all',
+    '_apply_tenant_rules'];
+  t record;
+  f record;
+  v_has boolean;
+  v_def text;
+  v_new text;
+  v_tables int := 0;
+  v_funcs int := 0;
+begin
+  -- 1) 표: org_id + 격리 정책
+  for t in
+    select c.oid, c.relname from pg_class c
+     where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p')
+       and not (c.relname = any (v_skip))
+       and not exists (select 1 from pg_depend d where d.objid = c.oid and d.deptype = 'e')
+  loop
+    if not exists (select 1 from pg_attribute a where a.attrelid = t.oid and a.attname = 'org_id' and not a.attisdropped) then
+      execute format('select exists (select 1 from public.%I)', t.relname) into v_has;
+      if v_has then
+        raise exception '표 % 에 org_id 가 없는데 자료가 있습니다. 어느 모임 자료인지 먼저 정해 주세요.', t.relname;
+      end if;
+      execute format('alter table public.%I add column org_id uuid not null default public.current_org_id() references public.orgs (id)', t.relname);
+    end if;
+    execute format('alter table public.%I alter column org_id set default public.current_org_id()', t.relname);
+    execute format('create index if not exists %I on public.%I (org_id)', t.relname || '_org_id_idx', t.relname);
+    execute format('alter table public.%I enable row level security', t.relname);
+    execute format('drop policy if exists org_isolation on public.%I', t.relname);
+    execute format('create policy org_isolation on public.%I as restrictive for all to public '
+                   'using (org_id = (select public.current_org_id())) with check (org_id = (select public.current_org_id()))',
+                   t.relname);
+    execute format('drop policy if exists org_app_definer on public.%I', t.relname);
+    execute format('create policy org_app_definer on public.%I for all to app_definer using (true) with check (true)',
+                   t.relname);
+    v_tables := v_tables + 1;
+  end loop;
+
+  drop policy if exists org_app_definer on public.lunar_months;
+  create policy org_app_definer on public.lunar_months for select to app_definer using (true);
+
+  -- 2) 권한
+  grant usage, create on schema public to app_definer;
+  grant select, insert, update, delete on all tables in schema public to app_definer;
+  grant usage, select on all sequences in schema public to app_definer;
+  grant execute on all functions in schema public to app_definer;
+  alter default privileges in schema public grant select, insert, update, delete on tables to app_definer;
+  alter default privileges in schema public grant usage, select on sequences to app_definer;
+  alter default privileges in schema public grant execute on functions to app_definer;
+
+  -- 3) 함수: auth·extensions 직접 호출을 바꾸고, 보안 정의자 함수는 app_definer 소유로
+  for f in
+    select p.oid, p.proname, p.prosecdef, pg_get_userbyid(p.proowner) as owner
+      from pg_proc p
+     where p.pronamespace = 'public'::regnamespace and p.prokind = 'f'
+       and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e')
+  loop
+    -- 목록에 있거나, 설명(comment)이 'tenant:bypass' 로 시작하는 함수는 RLS 를 건너뛴다(안에서 모임을 직접 확인)
+    if f.proname = any (v_keep) or coalesce(obj_description(f.oid, 'pg_proc'), '') like 'tenant:bypass%' then
+      if f.prosecdef and f.owner = 'app_definer' then
+        execute format('alter function %s owner to %I', f.oid::regprocedure, current_user);
+      end if;
+      continue;
+    end if;
+    v_def := pg_get_functiondef(f.oid);
+    v_new := regexp_replace(v_def, 'auth\.uid\(\s*\)', 'public._uid()', 'g');
+    v_new := replace(v_new, 'extensions.digest(', 'public._x_digest(');
+    v_new := replace(v_new, 'extensions.gen_random_bytes(', 'public._x_random_bytes(');
+    if v_new <> v_def then
+      execute v_new;
+    end if;
+    if v_new ~ '\m(auth|extensions|storage|cron)\.[a-z_]+' then
+      raise exception '함수 % 가 다른 스키마(%)를 직접 씁니다. _apply_tenant_rules 의 v_keep 에 넣고 모임 확인을 직접 하세요.',
+        f.oid::regprocedure, substring(v_new from '\m((auth|extensions|storage|cron)\.[a-z_]+)');
+    end if;
+    if f.prosecdef and f.owner <> 'app_definer' then
+      execute format('alter function %s owner to app_definer', f.oid::regprocedure);
+      v_funcs := v_funcs + 1;
+    end if;
+  end loop;
+
+  return format('표 %s개 격리, 함수 %s개 소유자 변경', v_tables, v_funcs);
+end
+$$;
+revoke all on function public._apply_tenant_rules() from public, anon, authenticated;
+
 select public._apply_tenant_rules();
 
 -- 맨 아래 결과: 쿠폰 목록(다시 보려면 select * from billing.coupon_list;)
