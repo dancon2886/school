@@ -1,4 +1,5 @@
 import { InviteLinks } from '../components/InviteLinks'
+import { BackupPanel } from '../components/Backup'
 import { saveDuesStart, thisMonthInput } from '../components/DuesStart'
 import { monthText } from '../lib/dues'
 import { accountText, isIdEmail } from '../lib/loginId'
@@ -16,13 +17,14 @@ import { OrgSettingsForm } from '../components/OrgSettingsForm'
 import { useOrg } from '../lib/org'
 import { useMenuSettings, VISIBILITY_CONFIG, visibilityLabel, type MenuKey, type Visibility } from '../lib/menuSettings'
 
-type Tab = 'approval' | 'roles' | 'dues' | 'visibility' | 'org'
+type Tab = 'approval' | 'roles' | 'dues' | 'visibility' | 'org' | 'backup'
 const TABS: { key: Tab; label: string }[] = [
   { key: 'approval', label: '가입 승인' },
   { key: 'roles', label: '역할 관리' },
   { key: 'dues', label: '회비 규칙' },
   { key: 'visibility', label: '메뉴 공개 범위' },
   { key: 'org', label: '모임 정보' },
+  { key: 'backup', label: '백업' },
 ]
 
 type StartChoice = 'this' | 'next' | 'all'
@@ -48,7 +50,7 @@ export function AdminSettingsPage() {
           </button>
         ))}
       </div>
-      {tab === 'approval' ? <ApprovalTab /> : tab === 'roles' ? <RolesTab /> : tab === 'dues' ? <DuesRules /> : tab === 'org' ? <OrgSettingsForm /> : <VisibilityTab />}
+      {tab === 'approval' ? <ApprovalTab /> : tab === 'roles' ? <RolesTab /> : tab === 'dues' ? <DuesRules /> : tab === 'org' ? <OrgSettingsForm /> : tab === 'backup' ? <BackupPanel /> : <VisibilityTab />}
     </div>
   )
 }

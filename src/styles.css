@@ -767,3 +767,14 @@ html.big-text .stat-label { color: var(--text); }
 .dues-msg .is-sent { opacity: 0.65; }
 .inline-input { display: flex; gap: 6px; }
 .inline-input input { flex: 1; }
+
+/* 전체 백업 */
+.backup-notes { margin: 12px 0 0; padding-left: 18px; }
+.backup-notes li { margin: 4px 0; }
+.backup-reminder { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; border-left: 4px solid var(--warn, #e0a100); }
+
+/* 월 회계 보고 문구 */
+.finance-report { margin: 0 0 12px; }
+.finance-report .month-pick { display: flex; align-items: center; gap: 8px; margin: 10px 0 0; justify-content: flex-start; }
+.finance-report .month-pick span { white-space: nowrap; font-weight: 600; }
+.finance-report .month-pick select { width: auto; flex: 0 1 auto; }

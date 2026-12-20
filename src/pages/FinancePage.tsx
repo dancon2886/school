@@ -7,6 +7,7 @@ import { errorMessage, formatDateTime, formatWon } from '../lib/format'
 import { currentYear, parseWon, TXN_CATEGORIES, todayKst } from '../lib/dues'
 import { AdminButton } from '../components/AdminButton'
 import { YearPicker } from '../components/YearPicker'
+import { FinanceReportButton } from '../components/FinanceReport'
 import { BankImport } from '../components/BankImport'
 import { DuesMatching } from '../components/DuesMatching'
 import { eventLabel, useEventOptions } from '../lib/useEventOptions'
@@ -118,6 +119,8 @@ function TxnList() {
         <div className="card stat"><span className="stat-label">{year}년 지출</span><span className="stat-value expense">{formatWon(expense)}</span></div>
         <div className="card stat"><span className="stat-label">통장 잔액(최근)</span><span className="stat-value">{lastBalance === null ? '-' : formatWon(lastBalance)}</span></div>
       </div>
+
+      {!loading && <FinanceReportButton year={year} rows={rows} />}
 
       {months.length > 0 && (
         <details className="card">

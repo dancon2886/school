@@ -3,7 +3,7 @@
 -- 자동 생성 파일입니다(npm run db:bundle). 직접 고치지 말고 supabase/migrations/ 를 고치세요.
 -- 사용법: Supabase 대시보드 > SQL Editor > New query 에 전체를 붙여넣고 Run.
 -- 전체가 하나의 트랜잭션으로 실행되므로, 중간에 오류가 나면 아무것도 적용되지 않습니다.
--- 포함 파일: 20261217000100_types_and_tables.sql, 20261217000200_helpers_and_triggers.sql, 20261217000300_rls_policies.sql, 20261217000400_auth_and_rpc.sql, 20261217000500_storage.sql, 20261217000600_seed.sql, 20261218000100_menu_visibility.sql, 20261219000100_dues_and_bank_import.sql, 20261220000100_monthly_dues_and_reports.sql, 20261221000100_org_settings.sql, 20261222000100_dues_share_links.sql, 20261223000100_big_text_default.sql, 20261224000100_dues_start_month.sql, 20261225000100_condolence_requests.sql, 20261226000100_kakao_login.sql, 20261227000100_transaction_receipts.sql, 20261228000100_id_login.sql, 20261229000100_birthday.sql, 20261230000100_year_settlement.sql, 20261231000100_unpaid_board.sql, 20270101000100_receipts_public.sql, 20270102000100_birthday_month.sql, 20270103000100_role_handover.sql, 20270104000100_bylaws.sql, 20270105000100_member_invites.sql, 20270106000100_event_fee_settlement.sql, 20270107000100_meetings.sql, 20270108000100_dues_account.sql
+-- 포함 파일: 20261217000100_types_and_tables.sql, 20261217000200_helpers_and_triggers.sql, 20261217000300_rls_policies.sql, 20261217000400_auth_and_rpc.sql, 20261217000500_storage.sql, 20261217000600_seed.sql, 20261218000100_menu_visibility.sql, 20261219000100_dues_and_bank_import.sql, 20261220000100_monthly_dues_and_reports.sql, 20261221000100_org_settings.sql, 20261222000100_dues_share_links.sql, 20261223000100_big_text_default.sql, 20261224000100_dues_start_month.sql, 20261225000100_condolence_requests.sql, 20261226000100_kakao_login.sql, 20261227000100_transaction_receipts.sql, 20261228000100_id_login.sql, 20261229000100_birthday.sql, 20261230000100_year_settlement.sql, 20261231000100_unpaid_board.sql, 20270101000100_receipts_public.sql, 20270102000100_birthday_month.sql, 20270103000100_role_handover.sql, 20270104000100_bylaws.sql, 20270105000100_member_invites.sql, 20270106000100_event_fee_settlement.sql, 20270107000100_meetings.sql, 20270108000100_dues_account.sql, 20270109000100_backup.sql
 -- =====================================================================
 
 begin;
@@ -5570,6 +5570,49 @@ create trigger zz_audit after insert or update or delete on public.org_private_s
   for each row execute function public.audit_row_change();
 
 select '회비 계좌 설치 완료' as result;
+
+
+-- >>>>>>>>>>>>>>>>>>>> 20270109000100_backup.sql
+-- =====================================================================
+-- 전체 백업 기록
+--
+-- 관리자가 앱에서 「전체 백업 받기」를 누르면 그 시각과 사람을 남긴다.
+-- (백업 파일은 관리자의 휴대폰·PC에 저장되고 서버에는 남지 않는다.)
+-- 홈 화면이 「백업 받은 지 30일 지남」을 알려 줄 때 쓴다.
+-- 누가 언제 전체 기록을 내려받았는지는 감사 로그에도 남는다.
+-- 여러 번 실행해도 안전하다.
+-- =====================================================================
+
+do $$
+begin
+  if to_regclass('public.org_private_settings') is null then
+    raise exception '먼저 20270108000100_dues_account.sql 을 실행하세요';
+  end if;
+end $$;
+
+alter table public.org_private_settings add column if not exists last_backup_at timestamptz;
+alter table public.org_private_settings add column if not exists last_backup_by uuid references public.members(id) on delete set null;
+
+-- 관리자만. 시각과 사람은 서버가 정한다(앱이 임의 값을 넣지 못함).
+create or replace function public.record_backup()
+returns timestamptz
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  v_at timestamptz := now();
+begin
+  if not public.is_admin() then
+    raise exception '관리자만 백업 기록을 남길 수 있습니다' using errcode = '42501';
+  end if;
+  update public.org_private_settings
+     set last_backup_at = v_at, last_backup_by = public.current_member_id()
+   where id;
+  return v_at;
+end $$;
+revoke all on function public.record_backup() from public, anon;
+grant execute on function public.record_backup() to authenticated;
+
+select '전체 백업 설치 완료' as result;
 
 
 commit;

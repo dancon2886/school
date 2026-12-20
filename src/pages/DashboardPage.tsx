@@ -12,6 +12,7 @@ import { formatEventTime } from '../lib/datetime'
 import type { NotificationRow } from '../lib/types'
 import { RoleBadge } from '../components/RoleBadge'
 import { SetupCheck } from '../components/SetupCheck'
+import { BackupReminder } from '../components/Backup'
 import { useOrg } from '../lib/org'
 import { useMenuSettings } from '../lib/menuSettings'
 import { currentMonth, currentYear, dueNow, type Assessment, type DuesType } from '../lib/dues'
@@ -102,6 +103,7 @@ export function DashboardPage() {
       </section>
 
       {isAdmin && <SetupCheck />}
+      {isAdmin && <BackupReminder />}
 
       {isAdmin && duesTodo.length > 0 && (
         <Link to="/admin?tab=dues" className="alert alert-warn todo-banner">
