@@ -26,7 +26,8 @@ select pg_temp.check((select count(*) from pg_proc p
        'audit_row_change', '_apply_invite', 'handle_new_user', 'apply_member_invite', 'handle_deleted_user',
        '_anonymize_member', 'admin_reset_password', 'complete_social_signup', 'get_member_invite',
        'get_dues_by_link', 'bootstrap_super_admin', '_seed_org', '_set_active_org', '_consent_ok',
-       'create_org', 'my_orgs', 'set_active_org', 'join_org_by_invite', '_run_auto_monthly_dues_all')) = 0,
+       'create_org', 'my_orgs', 'set_active_org', 'join_org_by_invite', '_run_auto_monthly_dues_all')
+     and coalesce(obj_description(p.oid, 'pg_proc'), '') not like 'tenant:bypass%') = 0,
   'only whitelisted definer functions bypass RLS');
 select pg_temp.check((select count(*) from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind = 'r'
    and c.relname not in ('orgs', 'user_prefs', 'lunar_months')
@@ -155,6 +156,45 @@ select pg_temp.login('olive@x.com');
 select public.create_org('두번째', 'gye');
 select public.create_org('세번째', 'other');
 select pg_temp.expect_error($$select public.create_org('네번째', 'other')$$, 'org creation limit');
+reset role;
+
+-- 10) 모임 삭제(최고관리자만, 이름 확인)
+select pg_temp.login('pat@x.com');
+select pg_temp.check(public.current_org_id() = (select id from o where k = 'B'), 'pat views B');
+select pg_temp.expect_error($$select public.delete_org('산악회 B')$$, 'plain member cannot delete org');
+select pg_temp.login('olive@x.com');
+select public.set_active_org((select id from o where k = 'B'));
+select pg_temp.expect_error($$select public.delete_org('산악회')$$, 'wrong name blocks delete');
+select public.delete_org('산악회 B');
+select pg_temp.check(public.current_org_id() <> (select id from o where k = 'B'), 'deleter moved off deleted org');
+select pg_temp.check(not exists (select 1 from public.my_orgs() where org_id = (select id from o where k = 'B')), 'deleted org gone from my_orgs');
+select pg_temp.expect_error($$select public.set_active_org((select id from o where k = 'B'))$$, 'cannot switch to deleted org');
+select pg_temp.login('pat@x.com');
+select pg_temp.check(public.current_org_id() is null, 'member of deleted org has no org');
+select pg_temp.check((select count(*) from public.notices) = 0, 'deleted org data hidden');
+reset role;
+select pg_temp.check((select count(*) from public.members where org_id = (select id from o where k = 'B') and anonymized_at is null) = 0,
+  'all members of deleted org anonymized');
+select pg_temp.check((select count(*) from auth.users where email in ('olive@x.com', 'pat@x.com')) = 2, 'accounts kept');
+select pg_temp.check((select count(*) from public.member_invites where org_id = (select id from o where k = 'B') and revoked_at is null) = 0,
+  'invites of deleted org revoked');
+select pg_temp.check((public.get_member_invite((select code from o where k = 'B')) ->> 'valid')::boolean = false, 'invite link dead');
+
+-- 시험 모임을 다 지우면 다시 모임 하나: 로그인 전 화면도 그 모임
+select pg_temp.login('olive@x.com');
+select public.set_active_org(org_id) from public.my_orgs() where org_name = '두번째';
+select public.delete_org('두번째');
+select public.set_active_org(org_id) from public.my_orgs() where org_name = '세번째';
+select public.delete_org('세번째');
+reset role;
+select pg_temp.check(public._single_org() = (select id from o where k = 'A'), 'back to single org');
+select set_config('request.jwt.claim.sub', '', false);
+set role anon;
+select pg_temp.check((select count(*) from public.org_settings) = 1, 'anon sees the only org again');
+reset role;
+select pg_temp.login('alice@x.com');
+select pg_temp.expect_error($$select public.delete_org('틀린 이름')$$, 'A super admin needs exact name');
+select pg_temp.check(public.is_super_admin(), 'A untouched');
 reset role;
 
 select '여러 모임 시나리오 통과' as result;

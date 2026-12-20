@@ -173,3 +173,59 @@ export function CreateOrgForm() {
     </form>
   )
 }
+
+/** 모임 삭제(최고관리자만): 모임 이름을 똑같이 입력해야 지워진다 */
+export function DeleteOrgCard() {
+  const { role } = useAuth()
+  const org = useOrg()
+  const isSuper = role === 'super_admin'
+  const [open, setOpen] = useState(false)
+  const [typed, setTyped] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState<string | null>(null)
+  if (!org.orgId) return null  // 업데이트 SQL(20270111) 전
+  const match = typed.trim() === org.org_name.trim()
+
+  async function onDelete() {
+    if (!match) return
+    setBusy(true)
+    setErr(null)
+    const { error } = await supabase.rpc('delete_org', { p_confirm_name: typed.trim() })
+    if (error) {
+      setBusy(false)
+      return setErr(error.code === 'PGRST202' ? '아직 모임 삭제 기능이 설치되지 않았습니다(DB 업데이트 20270112 필요).' : errorMessage(error))
+    }
+    window.location.assign('/')
+  }
+
+  return (
+    <section className="card danger-zone">
+      <h3>모임 삭제</h3>
+      <p className="small">시험으로 만든 모임이나 더 쓰지 않는 모임을 지웁니다. <b>되살릴 수 없습니다.</b></p>
+      <ul className="small muted">
+        <li>회원 모두 탈퇴 처리: 개인정보는 파기되고, 통장 기록은 이름만 「탈퇴회원」으로 바뀝니다.</li>
+        <li>초대 링크·회비 확인 링크는 바로 끊깁니다. 회원들의 로그인 계정은 남습니다.</li>
+        <li>지우기 전에 <b>백업</b> 탭에서 전체 백업을 받아 두세요.</li>
+      </ul>
+      {!isSuper ? (
+        <button type="button" className="btn" disabled>🔒 최고관리자 전용</button>
+      ) : !open ? (
+        <button type="button" className="btn btn-danger" onClick={() => setOpen(true)}>이 모임 삭제…</button>
+      ) : (
+        <>
+          {err && <div className="alert alert-error">{err}</div>}
+          <label className="field">
+            <span>확인을 위해 모임 이름 <b>{org.org_name}</b> 을(를) 똑같이 입력하세요</span>
+            <input value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" placeholder={org.org_name} />
+          </label>
+          <div className="btn-row">
+            <button type="button" className="btn btn-danger" disabled={!match || busy} onClick={onDelete}>
+              {busy ? '지우는 중…' : '영구 삭제'}
+            </button>
+            <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => { setOpen(false); setTyped(''); setErr(null) }}>취소</button>
+          </div>
+        </>
+      )}
+    </section>
+  )
+}

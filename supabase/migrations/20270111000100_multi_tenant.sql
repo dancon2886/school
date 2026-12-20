@@ -1072,7 +1072,8 @@ begin
      where p.pronamespace = 'public'::regnamespace and p.prokind = 'f'
        and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e')
   loop
-    if f.proname = any (v_keep) then
+    -- 목록에 있거나, 설명(comment)이 'tenant:bypass' 로 시작하는 함수는 RLS 를 건너뛴다(안에서 모임을 직접 확인)
+    if f.proname = any (v_keep) or coalesce(obj_description(f.oid, 'pg_proc'), '') like 'tenant:bypass%' then
       if f.prosecdef and f.owner = 'app_definer' then
         execute format('alter function %s owner to %I', f.oid::regprocedure, current_user);
       end if;

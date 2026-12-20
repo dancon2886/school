@@ -1,3 +1,4 @@
+import { DeleteOrgCard } from '../components/OrgPicker'
 import { InviteLinks } from '../components/InviteLinks'
 import { BackupPanel } from '../components/Backup'
 import { saveDuesStart, thisMonthInput } from '../components/DuesStart'
@@ -50,7 +51,7 @@ export function AdminSettingsPage() {
           </button>
         ))}
       </div>
-      {tab === 'approval' ? <ApprovalTab /> : tab === 'roles' ? <RolesTab /> : tab === 'dues' ? <DuesRules /> : tab === 'org' ? <OrgSettingsForm /> : tab === 'backup' ? <BackupPanel /> : <VisibilityTab />}
+      {tab === 'approval' ? <ApprovalTab /> : tab === 'roles' ? <RolesTab /> : tab === 'dues' ? <DuesRules /> : tab === 'org' ? <><OrgSettingsForm /><DeleteOrgCard /></> : tab === 'backup' ? <BackupPanel /> : <VisibilityTab />}
     </div>
   )
 }

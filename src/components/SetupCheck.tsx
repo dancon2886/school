@@ -182,6 +182,13 @@ const UPDATES: Update[] = [
     done: '여러 모임(멀티 테넌트) 설치 완료',
     probe: async () => !(await supabase.from('org_settings').select('org_id').limit(1)).error,
   },
+  {
+    file: '20270112000100_delete_org.sql',
+    what: '모임 삭제 (최고관리자만)',
+    done: '모임 삭제 설치 완료',
+    // 함수는 있는지 직접 물을 수 없어, 틀린 이름으로 불러 "없는 함수" 오류인지만 본다(아무것도 지워지지 않음)
+    probe: async () => (await supabase.rpc('delete_org', { p_confirm_name: '' })).error?.code !== 'PGRST202',
+  },
 ]
 
 /** 관리자 홈 화면: 아직 실행하지 않은 업데이트 SQL 안내 (휴대폰에서도 「복사 → 붙여넣기 → Run」 한 번이면 끝) */
