@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
 import { hasPermission } from '../lib/roles'
@@ -198,8 +197,11 @@ export function BackupPanel() {
   )
 }
 
-/** 홈 화면(관리자만): 백업 받은 지 30일이 지났으면 알려 준다 */
-export function BackupReminder() {
+/**
+ * 홈 화면(관리자만): 백업 받은 지 며칠 지났나.
+ * undefined: 아직 모름/알릴 필요 없음, null: 한 번도 안 받음, 숫자: 지난 날수(30일 이상일 때만)
+ */
+export function useBackupDue(): number | null | undefined {
   const { role } = useAuth()
   const isAdmin = hasPermission(role, 'admin')
   const [days, setDays] = useState<number | null | undefined>(undefined)
@@ -221,14 +223,6 @@ export function BackupReminder() {
     }
   }, [isAdmin])
 
-  if (!isAdmin || days === undefined || (days !== null && days < BACKUP_DUE_DAYS)) return null
-  return (
-    <div className="card backup-reminder">
-      <span>
-        📦 {days === null ? <>아직 <b>전체 백업</b>을 받은 적이 없습니다.</> : <>전체 백업을 받은 지 <b>{days}일</b> 지났습니다.</>}
-        <span className="muted small"> 무료 서버는 자동 백업이 없어요.</span>
-      </span>
-      <Link className="btn btn-secondary btn-sm" to="/admin?tab=backup">백업 받기</Link>
-    </div>
-  )
+  if (!isAdmin || days === undefined || (days !== null && days < BACKUP_DUE_DAYS)) return undefined
+  return days
 }

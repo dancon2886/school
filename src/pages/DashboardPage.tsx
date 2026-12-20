@@ -6,16 +6,14 @@ import { Link, useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
 import { MENU } from '../lib/menu'
-import { hasPermission, ROLE_DESCRIPTION } from '../lib/roles'
-import { formatDate, formatDateTime, formatWon } from '../lib/format'
-import { formatEventTime } from '../lib/datetime'
+import { hasPermission } from '../lib/roles'
+import { formatDate, formatDateTime } from '../lib/format'
 import type { NotificationRow } from '../lib/types'
-import { RoleBadge } from '../components/RoleBadge'
 import { SetupCheck } from '../components/SetupCheck'
-import { BackupReminder } from '../components/Backup'
+import { DuesStampCard, NextMeeting, StaffTodo } from '../components/HomeParts'
 import { useOrg } from '../lib/org'
 import { useMenuSettings } from '../lib/menuSettings'
-import { currentMonth, currentYear, dueNow, type Assessment, type DuesType } from '../lib/dues'
+import { currentMonth, currentYear, type DuesType } from '../lib/dues'
 import { notifyNotificationsChanged } from '../lib/notifications'
 import { useDisplay } from '../lib/display'
 
@@ -24,7 +22,6 @@ export function DashboardPage() {
   const navigate = useNavigate()
   const org = useOrg()
   const { isLocked } = useMenuSettings()
-  const [unpaid, setUnpaid] = useState<number | null>(null)
   const [pendingCount, setPendingCount] = useState<number | null>(null)
   const [notifications, setNotifications] = useState<NotificationRow[]>([])
   const [notices, setNotices] = useState<{ id: string; title: string; is_pinned: boolean; published_at: string }[]>([])
@@ -35,18 +32,6 @@ export function DashboardPage() {
 
   useEffect(() => {
     if (!member) return
-    // 내 미납 회비: RLS 때문에 일반회원은 본인 부과 건만 조회된다
-    supabase
-      .from('dues_assessments')
-      .select('amount, paid_amount, status, fiscal_year, period_label')
-      .eq('member_id', member.id)
-      .is('deleted_at', null)
-      .in('status', ['unpaid', 'partial'])
-      .then(({ data }) => {
-        // 미리 부과해 둔 다음 달 이후 월회비는 빼고, 지금까지 낼 금액만
-        setUnpaid(((data ?? []) as Assessment[]).reduce((s, a) => s + dueNow(a), 0))
-      })
-
     supabase
       .from('notifications')
       .select('id, title, body, link, read_at, created_at')
@@ -90,38 +75,24 @@ export function DashboardPage() {
   }
 
   return (
-    <div className="page">
-      <section className="card hello">
+    <div className="page home">
+      <header className="home-hello">
         <div>
-          <h2>{member?.name}님, 안녕하세요 👋</h2>
-          <p className="muted">{org.org_name}{member && org.groupText(member.cohort, member.class_name) ? ` · ${org.groupText(member.cohort, member.class_name)}` : ''}</p>
+          <h1 className="display">{member?.name}님</h1>
+          <p className="muted">{org.org_name}{member && org.groupText(member.cohort, member.class_name) ? ` ${org.groupText(member.cohort, member.class_name)}` : ''}</p>
         </div>
-        <div className="hello-role">
-          <RoleBadge role={role} />
-          {role && !big && <p className="muted small">{ROLE_DESCRIPTION[role]}</p>}
-        </div>
-      </section>
+      </header>
 
       {isAdmin && <SetupCheck />}
-      {isAdmin && <BackupReminder />}
 
-      {isAdmin && duesTodo.length > 0 && (
-        <Link to="/admin?tab=dues" className="alert alert-warn todo-banner">
-          {duesTodo.map((t) => <span key={t}>📌 {t}</span>)}
-          <b>회비 규칙으로 가기 →</b>
-        </Link>
-      )}
+      {member && <DuesStampCard memberId={member.id} />}
+
+      {member && <NextMeeting events={events} memberId={member.id} canCreate={isAdmin} />}
+
+      {isAdmin && <StaffTodo pendingCount={pendingCount} duesTodo={duesTodo} />}
 
       {big && (
         <nav className="big-home" aria-label="자주 쓰는 메뉴">
-          <Link to="/dues" className={`big-tile ${unpaid ? 'is-due' : ''}`}>
-            <span className="big-tile-icon" aria-hidden>💳</span>
-            <span className="big-tile-text">
-              <b>내 회비</b>
-              <span>{unpaid === null ? '' : unpaid > 0 ? `안 낸 돈 ${formatWon(unpaid)}` : '✅ 다 냈어요'}</span>
-            </span>
-            {isLocked('dues') && <span className="soon-dot lock-dot">🔒</span>}
-          </Link>
           <Link to="/notices" className="big-tile">
             <span className="big-tile-icon" aria-hidden>📢</span>
             <span className="big-tile-text"><b>공지</b>{notices[0] && <span className="ellipsis">{notices[0].title}</span>}</span>
@@ -129,7 +100,7 @@ export function DashboardPage() {
           </Link>
           <Link to="/events" className="big-tile">
             <span className="big-tile-icon" aria-hidden>📅</span>
-            <span className="big-tile-text"><b>모임·행사</b>{events[0] && <span className="ellipsis">{formatEventTime(events[0].starts_at)} {events[0].title}</span>}</span>
+            <span className="big-tile-text"><b>모임·행사</b></span>
             {isLocked('events') && <span className="soon-dot lock-dot">🔒</span>}
           </Link>
           <Link to="/condolences" className="big-tile">
@@ -148,76 +119,39 @@ export function DashboardPage() {
         </nav>
       )}
 
-      {(!big || isAdmin) && <div className="stat-grid">
-        {!big && <Link to="/dues" className="card stat">
-          <span className="stat-label">내 미납 회비</span>
-          <span className="stat-value">{unpaid === null ? '…' : formatWon(unpaid)}</span>
-        </Link>}
-        {isAdmin && (
-          <Link to="/admin?tab=dues" className="card stat">
-            <span className="stat-label">회비 규칙</span>
-            <span className="stat-value small-value">금액 정하기·부과 →</span>
-          </Link>
-        )}
-        {isAdmin && (
-          <Link to="/finance?view=import" className="card stat">
-            <span className="stat-label">통장 내역</span>
-            <span className="stat-value small-value">올리기·입금 매칭 →</span>
-          </Link>
-        )}
-        {isAdmin && (
-          <Link to="/admin" className="card stat stat-accent">
-            <span className="stat-label">가입 승인 대기</span>
-            <span className="stat-value">{pendingCount === null ? '…' : `${pendingCount}명`}</span>
-          </Link>
-        )}
-      </div>}
-
       <HandoverNotice />
-      <BirthdayBoard />
-      <UnpaidBoard />
 
-      {!big && <div className="two-col">
-        <section className="card">
-          <div className="card-head"><h3>공지</h3><Link to="/notices" className="small">전체 보기</Link></div>
-          {notices.length === 0 ? <p className="muted">등록된 공지가 없습니다.</p> : (
-            <ul className="list">
+      {!big && (
+        <section className="home-notices" aria-labelledby="home-notices-title">
+          <div className="card-head"><h2 id="home-notices-title">공지</h2><Link to="/notices" className="small">전체 보기</Link></div>
+          {notices.length === 0 ? <p className="muted">아직 올라온 공지가 없어요.</p> : (
+            <ul>
               {notices.map((n) => (
-                <li key={n.id} className="list-item">
-                  <Link to="/notices" className="ellipsis">{n.is_pinned && '📌 '}{n.title}</Link>
+                <li key={n.id} className={n.is_pinned ? 'is-pinned' : ''}>
+                  <Link to={`/notices?id=${n.id}`}>
+                    {n.is_pinned && <span className="pin">고정</span>}
+                    <span className="ellipsis">{n.title}</span>
+                  </Link>
                   <span className="muted small nowrap">{formatDate(n.published_at)}</span>
                 </li>
               ))}
             </ul>
           )}
         </section>
-        <section className="card">
-          <div className="card-head"><h3>다가오는 행사</h3><Link to="/events" className="small">전체 보기</Link></div>
-          {events.length === 0 ? <p className="muted">예정된 행사가 없습니다.</p> : (
-            <ul className="list">
-              {events.map((e) => (
-                <li key={e.id} className="list-item">
-                  <Link to="/events" className="ellipsis"><b>{e.title}</b></Link>
-                  <span className="muted small nowrap">{formatEventTime(e.starts_at)}</span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-      </div>}
+      )}
 
-      <section className="card">
-        <div className="card-head"><h3>알림</h3><Link to="/notifications" className="small">전체 보기</Link></div>
-        {notifications.length === 0 ? (
-          <p className="muted">새 알림이 없습니다.</p>
-        ) : (
+      <BirthdayBoard />
+      <UnpaidBoard />
+
+      {notifications.some((n) => !n.read_at) && (
+        <section className="card">
+          <div className="card-head"><h3>새 알림</h3><Link to="/notifications" className="small">전체 보기</Link></div>
           <ul className="list">
-            {notifications.map((n) => (
-              <li key={n.id} className={`list-item ${n.read_at ? 'is-read' : ''}`}>
+            {notifications.filter((n) => !n.read_at).map((n) => (
+              <li key={n.id} className="list-item">
                 <div>
                   {n.link ? (
                     <Link to={n.link} onClick={async (ev) => {
-                      if (n.read_at) return
                       ev.preventDefault()
                       await markRead(n.id)
                       navigate(n.link!)
@@ -226,14 +160,12 @@ export function DashboardPage() {
                   {n.body && <p className="small">{n.body}</p>}
                   <span className="muted small">{formatDateTime(n.created_at)}</span>
                 </div>
-                {!n.read_at && (
-                  <button type="button" className="btn btn-ghost btn-sm" onClick={() => markRead(n.id)}>읽음</button>
-                )}
+                <button type="button" className="btn btn-ghost btn-sm" onClick={() => markRead(n.id)}>읽음</button>
               </li>
             ))}
           </ul>
-        )}
-      </section>
+        </section>
+      )}
 
       {!big && <section className="card">
         <h3>바로가기</h3>
@@ -269,8 +201,8 @@ async function checkMonthlyDues(): Promise<string[]> {
       supabase.from('dues_assessments').select('id', { count: 'exact', head: true })
         .eq('dues_type_id', t.id).eq('fiscal_year', y).eq('period_label', label).is('deleted_at', null),
     ])
-    if (!policies && !anyPolicy) todo.push(`${y}년 ${t.name}: 금액이 아직 정해지지 않았습니다.`)
-    else if (!assessed) todo.push(`${m}월 ${t.name}: 아직 회원에게 부과하지 않았습니다.`)
+    if (!policies && !anyPolicy) todo.push(`${y}년 ${t.name} 금액을 아직 정하지 않았어요.`)
+    else if (!assessed) todo.push(`${m}월 ${t.name}을(를) 아직 회원에게 부과하지 않았어요.`)
   }
   return todo
 }
