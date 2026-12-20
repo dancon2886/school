@@ -351,14 +351,14 @@ Supabase 키 확인 → DB 설치(SQL 붙여넣기) → 로그인 설정 → 사
    - **카카오 로그인 Client Secret** 코드를 만들고 **활성화**
 4. **제품 설정 → 카카오 로그인 → 일반**: 사용 설정 **ON**
 5. **제품 설정 → 카카오 로그인 → 동의항목**: **닉네임**, **프로필 사진**, **카카오계정(이메일)** 을 켭니다. (이메일은 2번을 해야 켤 수 있음)
-6. 웹 도메인을 묻는 칸이 있으면 `https://school-bsl3.vercel.app`
+6. 웹 도메인을 묻는 칸이 있으면 `https://school.dancon2886.workers.dev`
 
 **나. Supabase** — 대시보드의 이 프로젝트
 1. **Authentication → Sign In / Providers → Kakao**: 켜고
    - **Client ID** = 위 3번의 **REST API 키**
    - **Client Secret** = 위 3번의 **Client Secret 코드** (⚠️ 비밀번호와 같습니다. 채팅·메신저에 붙여넣지 마세요)
    - 이메일 없는 카카오 계정도 받으려면 **Allow users without an email** 켜기
-2. **Authentication → URL Configuration**: Site URL `https://school-bsl3.vercel.app`, Redirect URLs 에 `https://school-bsl3.vercel.app/**` 추가
+2. **Authentication → URL Configuration**: Site URL `https://school.dancon2886.workers.dev`, Redirect URLs 에 `https://school.dancon2886.workers.dev/**` 추가
 3. 업데이트 SQL `20261226000100_kakao_login.sql` 실행(앱 홈 화면 노란 상자의 「한 번에 복사」에 포함)
 
 **가입 흐름**: 카카오로 처음 로그인 → 「가입 마무리」 화면에서 이름(실명)·기수·개인정보 동의 → **승인 대기** → 관리자 승인. 이메일로 이미 가입한 회원이 같은 이메일의 카카오 계정으로 로그인하면 같은 계정으로 이어집니다.
@@ -448,13 +448,13 @@ update orgs set plan = 'plus', plan_until = now() + interval '1 year', plan_note
 
 ## 친구·다른 모임 총무에게 소개하기
 
-**소개 링크**: `https://school-bsl3.vercel.app/intro`
+**소개 링크**: `https://school.dancon2886.workers.dev/intro`
 - 앱 소개, 「우리 모임 만들기」 버튼, 요금, 개인정보 보호 방법이 한 화면에 나옵니다. 로그인 없이 볼 수 있습니다.
 - 카톡에 붙이면 미리보기 그림(회비 도장판)과 「총무 일을 덜어 주는 모임 앱」 제목이 나옵니다.
 
 **쿠폰을 넣은 초대 링크**: 주소 뒤에 `?coupon=쿠폰번호`를 붙입니다.
 ```
-https://school-bsl3.vercel.app/intro?coupon=FREE-XXXX-XXXX
+https://school.dancon2886.workers.dev/intro?coupon=FREE-XXXX-XXXX
 ```
 - 친구가 이 링크로 들어와 모임을 만들면 **쿠폰이 자동으로 등록**됩니다. 따로 쿠폰 번호를 입력하지 않아도 됩니다.
 - 무료 쿠폰(`FREE-…`)은 한 모임만 쓸 수 있으니, 친구마다 **다른 번호**로 링크를 만들어 개인 메시지로 보내세요.
