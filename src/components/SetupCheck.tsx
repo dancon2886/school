@@ -24,7 +24,7 @@ const UPDATES: Update[] = [
     file: '20261218000100_menu_visibility.sql',
     what: '메뉴 공개 범위 설정',
     done: '메뉴 공개 범위 설정 설치 완료',
-    probe: async () => !(await supabase.from('menu_settings').select('menu_key', { head: true })).error,
+    probe: async () => !(await supabase.from('menu_settings').select('menu_key').limit(1)).error,
   },
   {
     file: '20261219000100_dues_and_bank_import.sql',
@@ -41,13 +41,13 @@ const UPDATES: Update[] = [
     done: '월회비·통계 기능 설치 완료',
     // 잘못된 달(13월)은 아무것도 보내지 않고 바로 거절된다
     probe: async () => !missingFn((await supabase.rpc('send_dues_reminders', { p_year: 1900, p_month: 13 })).error)
-      && !(await supabase.from('dues_types').select('billing_cycle', { head: true })).error,
+      && !(await supabase.from('dues_types').select('billing_cycle').limit(1)).error,
   },
   {
     file: '20261221000100_org_settings.sql',
     what: '모임 정보 설정(동창회 외 모임에도 쓰기)',
     done: '모임 정보 설정 설치 완료',
-    probe: async () => !(await supabase.from('org_settings').select('org_name', { head: true })).error,
+    probe: async () => !(await supabase.from('org_settings').select('org_name').limit(1)).error,
   },
   {
     file: '20261222000100_dues_share_links.sql',
@@ -85,7 +85,7 @@ const UPDATES: Update[] = [
     file: '20261227000100_transaction_receipts.sql',
     what: '지출 영수증 첨부',
     done: '영수증 첨부 설치 완료',
-    probe: async () => !(await supabase.from('transaction_receipts').select('id', { count: 'exact', head: true })).error,
+    probe: async () => !(await supabase.from('transaction_receipts').select('id').limit(1)).error,
   },
   {
     file: '20261228000100_id_login.sql',
