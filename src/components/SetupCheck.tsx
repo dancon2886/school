@@ -114,7 +114,9 @@ export function SetupCheck() {
   useEffect(() => {
     if (missing.length === 0) return
     let alive = true
-    void Promise.all(missing.map(async (u) => {
+    // 확인이 틀려 중간 파일이 빠지는 일이 없도록, 처음 빠진 파일부터 끝까지 모두 넣는다(모두 다시 실행해도 안전)
+    const from = UPDATES.indexOf(missing[0])
+    void Promise.all(UPDATES.slice(from).map(async (u) => {
       const res = await fetch(RAW + u.file, { cache: 'no-store' })
       if (!res.ok) throw new Error(u.file)
       return `-- ===== ${u.file} (${u.what}) =====\n${await res.text()}\n`
@@ -135,7 +137,7 @@ export function SetupCheck() {
   }
 
   if (missing.length === 0) return null
-  const last = missing[missing.length - 1]
+  const last = UPDATES[UPDATES.length - 1]
   return (
     <section className="card setup-check">
       <h3>🛠️ 데이터베이스 업데이트 필요 · {missing.length}개</h3>
@@ -143,7 +145,7 @@ export function SetupCheck() {
       <ol className="small setup-steps">
         <li>
           <button type="button" className="btn btn-primary btn-sm" onClick={copyAll} disabled={!sql}>
-            {sql ? `📋 업데이트 ${missing.length}개 한 번에 복사` : loadError ? '불러오기 실패' : '준비 중…'}
+            {sql ? `📋 업데이트 한 번에 복사` : loadError ? '불러오기 실패' : '준비 중…'}
           </button>
           {copied === 'ok' && <span className="ok-text"> ✓ 복사됨</span>}
         </li>
