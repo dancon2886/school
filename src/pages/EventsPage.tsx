@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
+import { DateBlock } from '../components/HomeParts'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
 import { hasPermission } from '../lib/roles'
@@ -191,9 +192,12 @@ function EventCard({
   return (
     <section id={`event-${e.id}`} className={`card event-card ${past ? 'is-past' : ''}`}>
       <div className="event-head">
-        <div>
-          {e.category && <span className="badge">{e.category}</span>}
-          <h3>{e.title}</h3>
+        <div className="event-title">
+          <DateBlock iso={e.starts_at} small />
+          <div>
+            {e.category && <span className="badge">{e.category}</span>}
+            <h3 className="display">{e.title}</h3>
+          </div>
         </div>
         {mine && <span className={`badge badge-rsvp-${mine.status}`}>내 응답: {STATUS_LABEL[mine.status]}</span>}
       </div>

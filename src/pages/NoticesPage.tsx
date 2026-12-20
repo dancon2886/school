@@ -96,7 +96,7 @@ export function NoticesPage() {
                 <li key={n.id} className="list-item list-item-col">
                   <button type="button" className="row-button" onClick={() => setOpenId(open ? null : n.id)} aria-expanded={open}>
                     <span>
-                      {n.is_pinned && <span className="badge badge-pin">📌 고정</span>} <b>{n.title}</b>
+                      {n.is_pinned && <span className="pin">고정</span>} <b>{n.title}</b>
                     </span>
                     <span className="muted small">{formatDateTime(n.published_at)} · {nameOf(names, n.author_id)}</span>
                   </button>

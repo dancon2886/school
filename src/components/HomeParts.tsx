@@ -15,9 +15,9 @@ import { useBackupDue } from './Backup'
    - 총무 할 일: 관리자에게만, 할 일을 한 곳에
    ========================================================= */
 
-type MonthState = 'paid' | 'waived' | 'partial' | 'due' | 'upcoming' | 'none'
+export type MonthState = 'paid' | 'waived' | 'partial' | 'due' | 'upcoming' | 'before' | 'none'
 
-const kstParts = (iso: string) => {
+export const kstParts = (iso: string) => {
   const d = new Date(iso)
   const get = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', ...o }).format(d)
   return {
@@ -31,6 +31,64 @@ const kstParts = (iso: string) => {
 
 /** 손으로 찍은 것처럼 달마다 살짝 다른 각도 */
 const tilt = (m: number) => ((m * 37) % 15) - 7
+
+/** 한 해 월회비 부과 건 → 12달 도장 상태. before: 가입(회비 시작) 전 달 수 */
+export function monthStates(list: Assessment[], year: number, before = 0): { m: number; state: MonthState }[] {
+  const now = currentYear() * 100 + currentMonth()
+  const byMonth = new Map<number, Assessment[]>()
+  for (const a of list) {
+    const m = periodMonth(a)
+    if (m === null || a.fiscal_year !== year) continue
+    if (!byMonth.has(m)) byMonth.set(m, [])
+    byMonth.get(m)!.push(a)
+  }
+  return Array.from({ length: 12 }, (_, i) => {
+    const m = i + 1
+    const ms = byMonth.get(m) ?? []
+    let state: MonthState = m <= before ? 'before' : 'none'
+    if (ms.length) {
+      if (ms.every((a) => a.status === 'waived')) state = 'waived'
+      else if (ms.every((a) => a.status === 'paid' || a.status === 'waived')) state = 'paid'
+      else if (year * 100 + m > now) state = 'upcoming'
+      else if (ms.some((a) => a.status === 'partial')) state = 'partial'
+      else state = 'due'
+    }
+    return { m, state }
+  })
+}
+
+/** 12달 도장판. 낸 달에는 「납」 도장 */
+export function StampBoard({ cells, label, animate = true }: { cells: { m: number; state: MonthState }[]; label: string; animate?: boolean }) {
+  const lastPaid = [...cells].reverse().find((x) => x.state === 'paid')?.m ?? null
+  return (
+    <ol className="stamp-board" aria-label={label}>
+      {cells.map(({ m, state }) => (
+        <li key={m} className={`stamp-cell is-${state}`}>
+          <span className="stamp-month">{m}월</span>
+          <span
+            className={`stamp ${animate && state === 'paid' && m === lastPaid ? 'is-latest' : ''}`}
+            style={{ '--tilt': `${tilt(m)}deg` } as React.CSSProperties}
+            aria-label={`${m}월 ${STATE_LABEL[state]}`}
+          >
+            {state === 'paid' ? '납' : state === 'waived' ? '면' : state === 'partial' ? '일부' : ''}
+          </span>
+        </li>
+      ))}
+    </ol>
+  )
+}
+
+/** 초대장 같은 날짜 칸(월·큰 일·요일) */
+export function DateBlock({ iso, small }: { iso: string; small?: boolean }) {
+  const p = kstParts(iso)
+  return (
+    <span className={`meet-date ${small ? 'is-small' : ''}`} aria-hidden>
+      <span className="meet-month">{p.month}월</span>
+      <span className="meet-day display">{p.day}</span>
+      <span className="meet-week">{p.weekday}</span>
+    </span>
+  )
+}
 
 export function DuesStampCard({ memberId }: { memberId: string }) {
   const year = currentYear()
@@ -61,32 +119,10 @@ export function DuesStampCard({ memberId }: { memberId: string }) {
   const typeName = (id: string) => types.find((t) => t.id === id)?.name ?? '회비'
   const owedTotal = owed.reduce((s, a) => s + dueNow(a), 0)
 
-  const months = useMemo(() => {
-    const byMonth = new Map<number, Assessment[]>()
-    for (const a of rows ?? []) {
-      const m = periodMonth(a)
-      if (m === null) continue
-      if (!byMonth.has(m)) byMonth.set(m, [])
-      byMonth.get(m)!.push(a)
-    }
-    return Array.from({ length: 12 }, (_, i) => {
-      const m = i + 1
-      const list = byMonth.get(m) ?? []
-      let state: MonthState = 'none'
-      if (list.length) {
-        if (list.every((a) => a.status === 'waived')) state = 'waived'
-        else if (list.every((a) => a.status === 'paid' || a.status === 'waived')) state = 'paid'
-        else if (m > nowMonth) state = 'upcoming'
-        else if (list.some((a) => a.status === 'partial')) state = 'partial'
-        else state = 'due'
-      }
-      return { m, state }
-    })
-  }, [rows, nowMonth])
+  const months = useMemo(() => monthStates(rows ?? [], year), [rows, year])
 
-  const hasMonthly = months.some((x) => x.state !== 'none')
+  const hasMonthly = months.some((x) => x.state !== 'none' && x.state !== 'before')
   const dueMonths = months.filter((x) => x.state === 'due' || x.state === 'partial').map((x) => x.m)
-  const lastPaid = [...months].reverse().find((x) => x.state === 'paid')?.m ?? null
   // 지난해에 안 낸 것, 월회비가 아닌 회비(연회비·특별회비 등)
   const otherOwed = owed.filter((a) => dueNow(a) > 0 && (a.fiscal_year !== year || periodMonth(a) === null))
 
@@ -103,22 +139,7 @@ export function DuesStampCard({ memberId }: { memberId: string }) {
         ) : null}
       </div>
 
-      {hasMonthly && (
-        <ol className="stamp-board" aria-label={`${year}년 월회비 납부 도장판`}>
-          {months.map(({ m, state }) => (
-            <li key={m} className={`stamp-cell is-${state}`}>
-              <span className="stamp-month">{m}월</span>
-              <span
-                className={`stamp ${state === 'paid' && m === lastPaid ? 'is-latest' : ''}`}
-                style={{ '--tilt': `${tilt(m)}deg` } as React.CSSProperties}
-                aria-label={`${m}월 ${STATE_LABEL[state]}`}
-              >
-                {state === 'paid' ? '납' : state === 'waived' ? '면' : state === 'partial' ? '일부' : ''}
-              </span>
-            </li>
-          ))}
-        </ol>
-      )}
+      {hasMonthly && <StampBoard cells={months} label={`${year}년 월회비 납부 도장판`} />}
 
       <div className="stamp-foot">
         <p>
@@ -148,7 +169,7 @@ export function DuesStampCard({ memberId }: { memberId: string }) {
 }
 
 const STATE_LABEL: Record<MonthState, string> = {
-  paid: '냄', waived: '면제', partial: '일부만 냄', due: '아직 안 냄', upcoming: '아직 때가 안 됨', none: '회비 없음',
+  paid: '냄', waived: '면제', partial: '일부만 냄', due: '아직 안 냄', upcoming: '아직 때가 안 됨', before: '가입 전', none: '회비 없음',
 }
 
 interface EventLite { id: string; title: string; starts_at: string; location: string | null }
@@ -191,11 +212,7 @@ export function NextMeeting({ events, memberId, canCreate }: { events: EventLite
     <section className="meet" aria-labelledby="meet-title">
       <h2 className="meet-label">다음 모임 <span className="meet-dday">{when}</span></h2>
       <Link to={`/events?id=${next.id}`} className="meet-body">
-        <span className="meet-date" aria-hidden>
-          <span className="meet-month">{p.month}월</span>
-          <span className="meet-day display">{p.day}</span>
-          <span className="meet-week">{p.weekday}</span>
-        </span>
+        <DateBlock iso={next.starts_at} />
         <span className="meet-info">
           <b id="meet-title" className="meet-title display">{next.title}</b>
           <span>{p.month}월 {p.day}일 {p.weekday} {p.time}</span>

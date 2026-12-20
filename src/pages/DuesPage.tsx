@@ -16,6 +16,7 @@ import { YearPicker } from '../components/YearPicker'
 import { downloadCsv } from '../lib/csv'
 import { DuesLinkShare } from '../components/DuesLinkShare'
 import { DuesReminderMessages, type UnpaidRow } from '../components/DuesReminderMessages'
+import { monthStates, StampBoard } from '../components/HomeParts'
 import { DuesStartBox } from '../components/DuesStart'
 import { useDisplay } from '../lib/display'
 
@@ -181,11 +182,10 @@ function DuesStatus() {
               return (
                 <div key={t.id} className="my-monthly">
                   <b>{year}년 {t.name}</b> <span className="muted small">매월 {formatWon(list[0]?.amount ?? 0)}</span>
-                  <MonthStrip list={list} highlight={month} before={monthsBeforeStart(year, starts.get(member!.id))} />
+                  <StampBoard cells={monthStates(list, year, monthsBeforeStart(year, starts.get(member!.id)))} label={`${year}년 ${t.name} 납부 도장판`} />
                 </div>
               )
             })}
-            {big && myMonthlyTypes.length > 0 && <StripLegend />}
             {myOthers.length > 0 && <ul className="list">
               {myOthers.map((a) => (
                 <li key={a.id} className="list-item">

@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { formatDate, formatDateTime, formatWon } from '../lib/format'
-import { assessmentTitle, dueNow, periodMonth, remaining, SHOWN_LABEL, shownStatus, type AssessmentStatus } from '../lib/dues'
+import { assessmentTitle, dueNow, periodMonth, remaining, SHOWN_LABEL, shownStatus, type Assessment, type AssessmentStatus } from '../lib/dues'
+import { monthStates, StampBoard } from '../components/HomeParts'
 
 interface Item {
   type_name: string
@@ -87,23 +88,10 @@ export function DuesLinkPage() {
 
       {monthlyTypes.map((name) => {
         const list = view.items.filter((a) => a.type_name === name && a.fiscal_year === view.year && periodMonth(a) !== null)
-        const byMonth = new Map(list.map((a) => [periodMonth(a)!, a]))
         return (
           <section key={name} className="card link-card">
             <h2>{view.year}년 {name}</h2>
-            <div className="link-months">
-              {Array.from({ length: 12 }, (_, i) => i + 1).map((m) => {
-                const a = byMonth.get(m)
-                const st = a ? shownStatus(a) : 'none'
-                const label = a ? SHOWN_LABEL[st as keyof typeof SHOWN_LABEL] : '-'
-                return (
-                  <div key={m} className={`link-month ms-${st}`} aria-label={`${m}월 ${a ? label : '부과 안 됨'}`}>
-                    <span className="link-month-num">{m}월</span>
-                    <span className="link-month-st">{a ? (a.status === 'paid' ? '✓ 냄' : label) : '-'}</span>
-                  </div>
-                )
-              })}
-            </div>
+            <StampBoard cells={monthStates(list as unknown as Assessment[], view.year)} label={`${view.year}년 ${name} 납부 도장판`} />
           </section>
         )
       })}
