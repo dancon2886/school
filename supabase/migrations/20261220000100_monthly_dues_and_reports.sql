@@ -47,8 +47,8 @@ begin
      where id = v_annual;
   else
     insert into public.dues_types (code, name, description, is_recurring, sort_order, billing_cycle)
-    values ('monthly', '월회비', '매달 내는 회비', true, 0, 'monthly')
-    on conflict (code) do nothing;
+    select 'monthly', '월회비', '매달 내는 회비', true, 0, 'monthly'
+     where not exists (select 1 from public.dues_types where code = 'monthly');
   end if;
 end
 $$;

@@ -29,7 +29,8 @@ create table if not exists public.menu_settings (
 );
 comment on table public.menu_settings is '메뉴별 공개 범위. 행 추가·삭제 없이 visibility 만 바꾼다';
 
-insert into public.menu_settings (menu_key, visibility) values
+insert into public.menu_settings (menu_key, visibility)
+select v.k, v.vis::public.visibility_level from (values
   ('members', 'all'),        -- 회원 명부(연락처는 항상 본인·운영진만)
   ('dues', 'staff'),         -- 다른 회원 회비 납부 현황(미납자 명단). 본인 회비는 항상 본인에게 보임
   ('finance', 'all'),        -- 수입·지출(일반회원에게 입금자명 마스킹)
@@ -40,7 +41,8 @@ insert into public.menu_settings (menu_key, visibility) values
   ('condolences', 'all'),
   ('albums', 'all'),
   ('reports', 'all')
-on conflict (menu_key) do nothing;
+) as v(k, vis)
+where not exists (select 1 from public.menu_settings s where s.menu_key = v.k);
 
 alter table public.menu_settings enable row level security;
 

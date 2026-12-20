@@ -31,8 +31,8 @@ comment on table public.org_settings is '모임 정보(한 줄). 이름·종류�
 
 -- 이미 쓰던 설치는 동창회이므로 지금까지와 같은 말로 시작한다
 insert into public.org_settings (id, org_name, org_type, member_word, group1_label, group1_required, group2_label)
-values (true, '동창회', 'alumni', '동문', '기수', true, '반')
-on conflict (id) do nothing;
+select true, '동창회', 'alumni', '동문', '기수', true, '반'
+ where not exists (select 1 from public.org_settings);
 
 alter table public.org_settings enable row level security;
 

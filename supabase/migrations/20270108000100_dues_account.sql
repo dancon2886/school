@@ -20,7 +20,7 @@ create table if not exists public.org_private_settings (
   updated_at    timestamptz not null default now()
 );
 comment on table public.org_private_settings is '승인 회원만 보는 모임 설정(회비 계좌 등)';
-insert into public.org_private_settings (id) values (true) on conflict (id) do nothing;
+insert into public.org_private_settings (id) select true where not exists (select 1 from public.org_private_settings);
 
 alter table public.org_private_settings enable row level security;
 drop policy if exists org_private_settings_select on public.org_private_settings;

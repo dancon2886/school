@@ -190,7 +190,12 @@ reset role;
 select pg_temp.login('carol@x.com');
 select pg_temp.expect_error($$insert into storage.objects(bucket_id, name) values ('photos', 'a.jpg')$$, 'auditor uploads photo');
 select pg_temp.login('bob@x.com');
-insert into storage.objects(bucket_id, name) values ('photos', 'a.jpg'), ('receipts', 'r.pdf');
+insert into albums(title) values ('봄 소풍');
+insert into storage.objects(bucket_id, name)
+select 'photos', a.id || '/a.jpg' from albums a where a.title = '봄 소풍'
+union all
+select 'receipts', 'txn/' || t.id || '/r.pdf' from transactions t where t.amount = 80000;
+select pg_temp.expect_error($$insert into storage.objects(bucket_id, name) values ('photos', 'a.jpg')$$, 'upload outside an album');
 select pg_temp.login('alice@x.com');
 select pg_temp.check((select count(*) from storage.objects) = 2, 'super admin reads all files');
 reset role;

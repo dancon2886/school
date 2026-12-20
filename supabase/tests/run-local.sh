@@ -33,3 +33,4 @@ $P -d "$DB" -t -A -f supabase/tests/scenario_meetings.sql 2>&1 | grep -E 'OK|FAI
 $P -d "$DB" -t -A -f supabase/tests/scenario_dues_account.sql 2>&1 | grep -E 'OK|FAIL|ERROR|통과'
 $P -d "$DB" -t -A -f supabase/tests/scenario_backup.sql 2>&1 | grep -E 'OK|FAIL|ERROR|통과'
 $P -d "$DB" -t -A -f supabase/tests/scenario_auto_dues.sql 2>&1 | grep -E 'OK|FAIL|ERROR|통과'
+$P -d "$DB" -t -A -f supabase/tests/scenario_multi_tenant.sql 2>&1 | grep -E 'OK|FAIL|ERROR|통과'
