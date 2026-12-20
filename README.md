@@ -108,6 +108,7 @@ Supabase 키 확인 → DB 설치(SQL 붙여넣기) → 로그인 설정 → 사
 6. 이 주소를 **1-3의 Site URL / Redirect URLs**에 넣고 저장합니다.
 7. 저장소의 `site.config.json` 안 `siteUrl`을 이 주소로 바꿉니다(카톡 미리보기 그림 주소).
 
+> - 화면이 「애플리케이션 설정 — Worker 프로젝트를 구성」으로 나오면(Cloudflare의 새 방식) 그대로 써도 됩니다. **빌드 명령** `npm run build`, **배포 명령** `npx wrangler deploy` 그대로 두고 **배포**를 누르면 됩니다. 저장소의 `wrangler.jsonc`가 설정을 대신합니다. 이때 주소는 `https://school.○○○.workers.dev` 모양입니다.
 > - GitHub의 `main`에 새 내용이 올라가면 Cloudflare가 자동으로 다시 만들어 올립니다.
 > - 환경변수를 나중에 바꿨다면 **Deployments → 최신 배포 → Retry deployment**를 눌러야 반영됩니다.
 > - 화면에 "설정이 필요합니다"가 나오면 환경변수에 오타가 있는 것입니다.

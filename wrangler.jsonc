@@ -1,0 +1,10 @@
+// Cloudflare 배포 설정: 화면 파일(dist)만 올린다. 서버 기능은 없음(자료는 Supabase).
+// 처음 보는 주소(/join/코드, /d/토큰 등)도 앱 첫 화면(index.html)으로 열리게 한다.
+{
+  "name": "school",
+  "compatibility_date": "2025-06-01",
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "single-page-application"
+  }
+}
