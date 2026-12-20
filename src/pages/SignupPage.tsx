@@ -7,6 +7,7 @@ import { errorMessage } from '../lib/format'
 import { privacyConsentItems, PRIVACY_CONSENT_VERSION } from '../lib/privacy'
 import { KakaoButton } from '../components/KakaoLogin'
 import { idToEmail, loginIdError, normalizeLoginId } from '../lib/loginId'
+import { BirthdayInput, birthdayColumns, birthdayError, EMPTY_BIRTHDAY } from '../components/BirthdayInput'
 
 type Mode = 'id' | 'email'
 
@@ -20,6 +21,7 @@ export function SignupPage() {
     login_id: '', email: '', password: '', password2: '', name: '', cohort: '', class_name: '', phone: '',
   })
   const [mode, setMode] = useState<Mode>('id')
+  const [birthday, setBirthday] = useState(EMPTY_BIRTHDAY)
   const [consent, setConsent] = useState(false)
   const [showConsent, setShowConsent] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -42,6 +44,9 @@ export function SignupPage() {
     if (form.password.length < 8) return setError('비밀번호는 8자 이상으로 정해주세요.')
     if (form.password !== form.password2) return setError('비밀번호 확인이 일치하지 않습니다.')
     if (!consent) return setError('개인정보 수집·이용에 동의해야 가입할 수 있습니다.')
+    const badBirthday = birthdayError(birthday)
+    if (badBirthday) return setError(badBirthday)
+    const bd = birthdayColumns(birthday)
 
     setBusy(true)
     const email = mode === 'id' ? idToEmail(loginId) : form.email.trim()
@@ -59,6 +64,10 @@ export function SignupPage() {
           phone: form.phone.trim(),
           privacy_consent: true,
           privacy_consent_version: PRIVACY_CONSENT_VERSION,
+          birth_year: bd.birth_year ? String(bd.birth_year) : '',
+          birth_month: bd.birth_month ? String(bd.birth_month) : '',
+          birth_day: bd.birth_day ? String(bd.birth_day) : '',
+          birth_lunar: bd.birth_lunar,
         },
       },
     })
@@ -169,6 +178,7 @@ export function SignupPage() {
           <span>휴대전화</span>
           <input type="tel" autoComplete="tel" placeholder="010-0000-0000" value={form.phone} onChange={set('phone')} />
         </label>
+        <BirthdayInput label="생일 (선택)" value={birthday} onChange={setBirthday} />
 
         <div className="consent-box">
           <label className="checkbox">

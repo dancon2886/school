@@ -94,6 +94,12 @@ const UPDATES: Update[] = [
     // 없는 회원 번호로 부르면 "로그인 계정이 있는 회원이 아닙니다"만 돌아온다(아무것도 안 바꿈)
     probe: async () => !missingFn((await supabase.rpc('admin_reset_password', { p_member_id: ZERO })).error),
   },
+  {
+    file: '20261229000100_birthday.sql',
+    what: '가입할 때 생일(양력·음력)',
+    done: '생일 설치 완료',
+    probe: async () => !(await supabase.from('members').select('birth_lunar').limit(1)).error,
+  },
 ]
 
 /** 관리자 대시보드: 아직 실행하지 않은 업데이트 SQL 안내 (휴대폰에서도 「복사 → 붙여넣기 → Run」 한 번이면 끝) */

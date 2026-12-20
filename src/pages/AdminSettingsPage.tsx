@@ -1,6 +1,7 @@
 import { saveDuesStart, thisMonthInput } from '../components/DuesStart'
 import { monthText } from '../lib/dues'
 import { accountText, isIdEmail } from '../lib/loginId'
+import { birthdayText } from '../components/BirthdayInput'
 import { useCallback, useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
@@ -125,7 +126,7 @@ function ApprovalTab() {
               <li key={m.id} className="list-item list-item-wrap">
                 <div>
                   <b>{m.name}</b> <span className="muted">{org.groupText(m.cohort, m.class_name)}</span>
-                  <div className="muted small">{accountText(m.email)} {m.phone && `· ${m.phone}`}</div>
+                  <div className="muted small">{[accountText(m.email), m.phone, birthdayText(m) && `🎂 ${birthdayText(m)}`].filter(Boolean).join(' · ')}</div>
                   <div className="muted small">
                     신청 {formatDateTime(m.created_at)} · 개인정보 동의 {m.privacy_consent_at ? formatDateTime(m.privacy_consent_at) : '없음'}
                   </div>

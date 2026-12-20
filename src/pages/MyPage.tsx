@@ -8,6 +8,7 @@ import { errorMessage, formatDate } from '../lib/format'
 import { RoleBadge } from '../components/RoleBadge'
 import { TextSizeSetting } from '../components/TextSize'
 import { accountText, isIdEmail } from '../lib/loginId'
+import { BirthdayInput, birthdayColumns, birthdayError, birthdayFromMember, birthdayText } from '../components/BirthdayInput'
 
 /** 본인 정보: 연락처만 수정 가능(DB 트리거가 다른 컬럼 변경을 막음), 탈퇴 */
 export function MyPage() {
@@ -22,20 +23,26 @@ export function MyPage() {
     bank_name: member?.bank_name ?? '',
     bank_account: member?.bank_account ?? '',
   })
+  const [birthday, setBirthday] = useState(() => birthdayFromMember(member ?? {}))
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<{ type: 'info' | 'error'; text: string } | null>(null)
   const [confirmText, setConfirmText] = useState('')
 
   if (!member) return null
+  // 업데이트 SQL(20261229) 전에는 생일 칸이 없다
+  const hasBirthday = member.birth_lunar !== undefined
 
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) =>
     setForm((f) => ({ ...f, [k]: e.target.value }))
 
   async function onSave(e: FormEvent) {
     e.preventDefault()
-    setBusy(true)
     setMsg(null)
-    const payload = Object.fromEntries(Object.entries(form).map(([k, v]) => [k, v.trim() || null]))
+    const badBirthday = hasBirthday ? birthdayError(birthday) : null
+    if (badBirthday) return setMsg({ type: 'error', text: badBirthday })
+    setBusy(true)
+    const payload: Record<string, unknown> = Object.fromEntries(Object.entries(form).map(([k, v]) => [k, v.trim() || null]))
+    if (hasBirthday) Object.assign(payload, birthdayColumns(birthday))
     const { error } = await supabase.from('members').update(payload).eq('id', member!.id)
     setBusy(false)
     if (error) return setMsg({ type: 'error', text: errorMessage(error) })
@@ -62,6 +69,7 @@ export function MyPage() {
           <dt>{isIdEmail(member.email) ? '아이디' : '이메일'}</dt><dd>{isIdEmail(member.email) ? accountText(member.email).replace('아이디 ', '') : member.email}</dd>
           {org.groupLabels.length > 0 && (<><dt>{org.groupLabels.join(' / ')}</dt><dd>{org.groupText(member.cohort, member.class_name) || '-'}</dd></>)}
           <dt>역할</dt><dd><RoleBadge role={role} /> {role && <span className="muted small">{ROLE_DESCRIPTION[role]}</span>}</dd>
+          {hasBirthday && (<><dt>생일</dt><dd>{birthdayText(member) || '-'}</dd></>)}
           <dt>승인일</dt><dd>{formatDate(member.approved_at)}</dd>
         </dl>
         <p className="muted small">{['이름', ...org.groupLabels].join('·')} 변경은 운영진에게 요청하세요.</p>
@@ -70,7 +78,7 @@ export function MyPage() {
       <TextSizeSetting />
 
       <form className="card" onSubmit={onSave}>
-        <h3>연락처 수정</h3>
+        <h3>연락처·생일 수정</h3>
         {msg && <div className={`alert alert-${msg.type}`}>{msg.text}</div>}
         <div className="field-row">
           <label className="field"><span>휴대전화</span><input type="tel" value={form.phone} onChange={set('phone')} /></label>
@@ -84,7 +92,8 @@ export function MyPage() {
           <label className="field"><span>은행(환급용)</span><input value={form.bank_name} onChange={set('bank_name')} /></label>
           <label className="field"><span>계좌번호(환급용)</span><input inputMode="numeric" value={form.bank_account} onChange={set('bank_account')} /></label>
         </div>
-        <p className="muted small">연락처·계좌는 본인과 운영진(관리자·감사)만 볼 수 있습니다.</p>
+        {hasBirthday && <BirthdayInput value={birthday} onChange={setBirthday} />}
+        <p className="muted small">연락처·생일·계좌는 본인과 운영진(관리자·감사)만 볼 수 있습니다.</p>
         <button className="btn btn-primary" disabled={busy}>{busy ? '저장 중…' : '저장'}</button>
       </form>
 

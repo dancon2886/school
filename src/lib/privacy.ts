@@ -1,19 +1,19 @@
 import type { OrgSettings } from './org'
 
 /** 개인정보 수집·이용 동의서 버전. 내용을 바꾸면 버전도 올려주세요(가입 시 DB 에 기록됨). */
-export const PRIVACY_CONSENT_VERSION = 'v2-2026-12'
+export const PRIVACY_CONSENT_VERSION = 'v3-2026-12'
 
 /** 동의서 내용. 모임 이름·회원 호칭·회원 구분 항목은 [관리자 설정 > 모임 정보]를 따른다 */
 export function privacyConsentItems(
   org: Pick<OrgSettings, 'org_name' | 'member_word' | 'group1_label' | 'group1_required' | 'group2_label'>,
   opts: { kakao?: boolean } = {},
 ): { title: string; body: string }[] {
-  const required = ['이름', ...(opts.kakao ? ['카카오 계정 회원번호'] : ['이메일']), ...(org.group1_label && org.group1_required ? [org.group1_label] : [])]
+  const required = ['이름', ...(opts.kakao ? ['카카오 계정 회원번호'] : ['아이디 또는 이메일']), ...(org.group1_label && org.group1_required ? [org.group1_label] : [])]
   const optional = [
     ...(opts.kakao ? ['카카오 계정 이메일·닉네임·프로필 사진'] : []),
     ...(org.group1_label && !org.group1_required ? [org.group1_label] : []),
     ...(org.group2_label ? [org.group2_label] : []),
-    '휴대전화 번호', '주소', '직장·직함', '환급용 계좌',
+    '휴대전화 번호', '생일(양력·음력)', '주소', '직장·직함', '환급용 계좌',
   ]
   const shown = ['이름', ...(org.group1_label ? [org.group1_label] : []), ...(org.group2_label ? [org.group2_label] : []), '직장']
   return [
@@ -31,7 +31,7 @@ export function privacyConsentItems(
     {
       title: '공개 범위',
       body:
-        `${shown.join('·')}은 승인된 회원에게 보입니다. 연락처와 계좌번호는 본인과 운영진(관리자·감사)만 볼 수 있으며, ` +
+        `${shown.join('·')}은 승인된 회원에게 보입니다. 연락처·생일·계좌번호는 본인과 운영진(관리자·감사)만 볼 수 있으며, ` +
         '수입·지출 내역의 입금자명은 다른 회원에게 마스킹(예: 홍*동)되어 보입니다.',
     },
     { title: '동의를 거부할 권리', body: '동의를 거부할 수 있으나, 거부하면 회원가입을 할 수 없습니다.' },
