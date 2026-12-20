@@ -38,6 +38,10 @@ insert into auth.users(email, raw_user_meta_data) values ('olive@x.com', '{"name
 select pg_temp.check((select count(*) from public.members where email = 'olive@x.com' and status = 'pending') = 1,
   'single org: signup joins it');
 
+-- 「새 모임 만들기」로 가입하면 기존 모임에 들어가지 않는다
+insert into auth.users(email, raw_user_meta_data) values ('rex@x.com', '{"name":"렉스","privacy_consent":"true","new_org":"true"}');
+select pg_temp.check((select count(*) from public.members where email = 'rex@x.com') = 0, 'new_org signup joins nothing');
+
 -- 2) 새 모임 만들기
 select pg_temp.login('olive@x.com');
 select pg_temp.expect_error($$select public.create_org('', 'club')$$, 'empty org name');

@@ -4,7 +4,9 @@ import { useState } from 'react'
 import { Navigate } from 'react-router-dom'
 import { useAuth } from '../lib/auth'
 import { formatDateTime } from '../lib/format'
-import { SocialSignupForm } from '../components/SocialSignupForm'
+import { NoOrgPage } from './NoOrgPage'
+import { OrgSwitcher } from '../components/OrgPicker'
+import { Link } from 'react-router-dom'
 
 /** 승인 대기 / 반려 / 탈퇴 상태 안내. 이 상태에서는 RLS 때문에 다른 데이터가 전혀 조회되지 않는다. */
 export function PendingPage() {
@@ -13,8 +15,8 @@ export function PendingPage() {
   const [checking, setChecking] = useState(false)
 
   if (role) return <Navigate to="/" replace />
-  // 카카오로 처음 로그인: 아직 회원 행이 없으면 가입 마무리(동의·이름) 화면
-  if (!member) return <SocialSignupForm />
+  // 아직 어느 모임에도 없음: 새 모임 만들기 / 초대 링크 / (카카오) 가입 마무리
+  if (!member) return <NoOrgPage />
 
   async function onRefresh() {
     setChecking(true)
@@ -64,6 +66,8 @@ export function PendingPage() {
           </button>
           <button type="button" className="btn btn-ghost" onClick={signOut}>로그아웃</button>
         </div>
+        {org.orgs.length > 1 && <p className="small">다른 모임 보기: <OrgSwitcher /></p>}
+        <p className="small muted"><Link to="/new-org">＋ 새 모임 만들기</Link> (다른 모임의 총무라면)</p>
       </div>
     </div>
   )

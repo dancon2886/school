@@ -929,3 +929,38 @@ html.big-text .ms-cell { font-size: 0.8rem; }
 .auto-dues .checkbox { align-items: flex-start; }
 .auto-dues .checkbox input { margin-top: 3px; }
 .auto-dues .checkbox > span > span { display: block; margin-top: 2px; }
+
+/* ===== 여러 모임: 모임 바꾸기 · 내 모임 · 새 모임 만들기 ===== */
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.center-text { text-align: center; }
+.error-text { color: var(--danger); margin: 4px 0 0; }
+.inline-row { display: flex; gap: 8px; align-items: stretch; }
+.inline-row input { flex: 1; min-width: 0; }
+.org-switch select {
+  font: inherit; font-size: 0.9rem; font-weight: 700; color: var(--brand-dark);
+  background: var(--brand-soft); border: 1px solid transparent; border-radius: 999px;
+  padding: 6px 30px 6px 12px; max-width: 220px; text-overflow: ellipsis;
+  appearance: none; -webkit-appearance: none;
+  background-image: linear-gradient(45deg, transparent 50%, var(--brand-dark) 50%), linear-gradient(135deg, var(--brand-dark) 50%, transparent 50%);
+  background-position: calc(100% - 16px) 55%, calc(100% - 11px) 55%;
+  background-size: 5px 5px; background-repeat: no-repeat;
+}
+.org-switch select:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.home-org-switch { display: inline-block; margin-top: 8px; }
+.side-org-switch { display: block; padding: 0 8px 12px; }
+.side-org-switch select { width: 100%; max-width: none; }
+.org-list { list-style: none; margin: 0 0 14px; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.org-list li { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; }
+.org-list li.is-current { border-color: var(--brand); background: var(--brand-soft); }
+.join-code { margin-bottom: 8px; }
+.choose-list { display: flex; flex-direction: column; gap: 10px; margin: 8px 0 4px; }
+.choose-item {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left;
+  font: inherit; color: var(--text); background: var(--card); cursor: pointer;
+  border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px;
+}
+.choose-item b { font-size: 1.05rem; }
+.choose-item:hover { border-color: var(--brand); }
+.choose-item:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.create-org select { font: inherit; }
+.welcome-org { margin: 0; }

@@ -90,6 +90,7 @@ export function LoginPage() {
           <Link to="/signup">회원가입</Link>
           <button type="button" className="link-btn" onClick={onResetPassword} disabled={busy}>비밀번호 찾기</button>
         </div>
+        <p className="small muted center-text">총무·회장이신가요? <Link to="/start">우리 모임 새로 만들기</Link></p>
         <TextSizeButton className="link-btn text-size-link" withText />
       </form>
     </div>

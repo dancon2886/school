@@ -12,7 +12,7 @@ export function useAutoMonthlyDues(memberId: string | undefined) {
   useEffect(() => {
     if (!memberId) return
     const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' })
-    const key = `autoDues:${today}`
+    const key = `autoDues:${memberId}:${today}`
     if (sessionStorage.getItem(key)) return
     sessionStorage.setItem(key, '1')
     void supabase.rpc('ensure_auto_monthly_dues').then(({ data, error }) => {

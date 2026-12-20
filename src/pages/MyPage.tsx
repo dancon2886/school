@@ -7,6 +7,7 @@ import { ROLE_DESCRIPTION } from '../lib/roles'
 import { errorMessage, formatDate } from '../lib/format'
 import { RoleBadge } from '../components/RoleBadge'
 import { TextSizeSetting } from '../components/TextSize'
+import { MyOrgsCard } from '../components/OrgPicker'
 import { accountText, isIdEmail } from '../lib/loginId'
 import { BirthdayInput, birthdayColumns, birthdayError, birthdayFromMember, birthdayText } from '../components/BirthdayInput'
 
@@ -58,6 +59,11 @@ export function MyPage() {
     const { error } = await supabase.rpc('withdraw_membership')
     setBusy(false)
     if (error) return setMsg({ type: 'error', text: errorMessage(error) })
+    // 다른 모임에도 들어 있으면 계정은 남는다: 남은 모임으로
+    if (org.orgs.length > 1) {
+      window.location.assign('/')
+      return
+    }
     await signOut()
     navigate('/login', { replace: true, state: { notice: '탈퇴가 완료되었습니다. 개인정보는 모두 파기되었습니다.' } })
   }
@@ -76,6 +82,8 @@ export function MyPage() {
         </dl>
         <p className="muted small">{['이름', ...org.groupLabels].join('·')} 변경은 운영진에게 요청하세요.</p>
       </section>
+
+      <MyOrgsCard />
 
       <TextSizeSetting />
 

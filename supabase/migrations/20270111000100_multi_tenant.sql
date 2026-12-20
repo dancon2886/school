@@ -336,6 +336,10 @@ begin
     end if;
   end if;
   if v_org is null then
+    -- 「새 모임 만들기」로 가입: 회원 행은 모임을 만들 때 생긴다
+    if coalesce(meta ->> 'new_org', '') = 'true' then
+      return new;
+    end if;
     v_org := public._single_org();
     if v_org is null then
       return new;

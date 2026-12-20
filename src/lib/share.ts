@@ -27,4 +27,13 @@ export function clip(text: string, max = 500): string {
   return t.length <= max ? t : `${t.slice(0, max).trimEnd()}…`
 }
 
-export const appUrl = (path: string) => `${window.location.origin}${path}`
+let linkOrg: string | null = null
+/** 지금 보는 모임(OrgProvider 가 정함). 카톡 링크에 붙여, 여러 모임에 든 사람도 그 모임 화면으로 열리게 */
+export function setLinkOrg(id: string | null) {
+  linkOrg = id
+}
+
+export function appUrl(path: string): string {
+  if (!linkOrg) return `${window.location.origin}${path}`
+  return `${window.location.origin}${path}${path.includes('?') ? '&' : '?'}org=${linkOrg}`
+}

@@ -10,6 +10,7 @@ import { onNotificationsChanged } from '../lib/notifications'
 import { useMenuSettings } from '../lib/menuSettings'
 import { EASY_MENU_LABEL, useDisplay } from '../lib/display'
 import { TextSizeButton } from './TextSize'
+import { OrgSwitcher } from './OrgPicker'
 
 export function Layout() {
   const { member, role, signOut } = useAuth()
@@ -31,6 +32,7 @@ export function Layout() {
           <img src="/favicon.svg" alt="" width={32} height={32} />
           <span>{org.org_name}</span>
         </div>
+        <OrgSwitcher className="side-org-switch" />
         <nav>
           {MENU.map((m) => (
             <NavLink key={m.path} to={m.path} end={m.path === '/'} className="side-link">

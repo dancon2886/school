@@ -33,6 +33,7 @@ import { MenuGate } from './components/MenuGate'
 import { HandoverPage } from './pages/HandoverPage'
 import { BylawsPage } from './pages/BylawsPage'
 import { MeetingsPage } from './pages/MeetingsPage'
+import { NewOrgPage } from './pages/NewOrgPage'
 
 function FullScreenLoading() {
   return (
@@ -76,10 +77,13 @@ function AppRoutes() {
       <Route path="/signup" element={<SignupPage />} />
       {/* 회원 초대 링크 */}
       <Route path="/join/:code" element={<SignupPage />} />
+      {/* 새 모임 만들기(총무 계정부터) */}
+      <Route path="/start" element={<SignupPage />} />
       <Route path="/reset-password" element={<ResetPasswordPage />} />
 
       <Route element={<RequireSession />}>
         <Route path="/pending" element={<PendingPage />} />
+        <Route path="/new-org" element={<NewOrgPage />} />
       </Route>
 
       <Route element={<RequireApproved />}>

@@ -176,6 +176,12 @@ const UPDATES: Update[] = [
     done: '월회비 자동 부과 설치 완료',
     probe: async () => !(await supabase.from('dues_types').select('auto_monthly').limit(1)).error,
   },
+  {
+    file: '20270111000100_multi_tenant.sql',
+    what: '여러 모임 (다른 모임도 이 사이트에서 따로 운영)',
+    done: '여러 모임(멀티 테넌트) 설치 완료',
+    probe: async () => !(await supabase.from('org_settings').select('org_id').limit(1)).error,
+  },
 ]
 
 /** 관리자 홈 화면: 아직 실행하지 않은 업데이트 SQL 안내 (휴대폰에서도 「복사 → 붙여넣기 → Run」 한 번이면 끝) */

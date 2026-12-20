@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom'
-import { supabase } from '../lib/supabase'
+import { Link, Navigate, useLocation, useParams, useSearchParams } from 'react-router-dom'
+import { supabase, APP_NAME } from '../lib/supabase'
+import { switchOrg } from '../lib/org'
 import { useOrg } from '../lib/org'
 import { useAuth } from '../lib/auth'
 import { errorMessage } from '../lib/format'
@@ -14,7 +15,7 @@ type Mode = 'id' | 'email'
 /** 아이디 가입이 막혔을 때(= Supabase 'Confirm email' 이 켜져 있을 때) 나는 오류 */
 const ID_BLOCKED = /confirmation|sending|invalid|not authorized|Email address/i
 
-interface InviteInfo { valid: boolean; org_name?: string; auto_approve?: boolean }
+interface InviteInfo { valid: boolean; org_id?: string; org_name?: string; auto_approve?: boolean }
 
 /** /join/초대코드 또는 /signup?invite=초대코드 */
 function useInvite(): { code: string | null; info: InviteInfo | null } {
@@ -37,11 +38,17 @@ export function SignupPage() {
   const { session, loading } = useAuth()
   const org = useOrg()
   const invite = useInvite()
+  const location = useLocation()
+  const [params] = useSearchParams()
+  // 「새 모임 만들기」로 왔거나, 여러 모임 사이트에서 초대 없이 가입: 계정만 만든다
+  const newOrg = location.pathname === '/start' || params.get('new') === '1'
+  const accountOnly = !invite.code && (newOrg || (!org.loading && !org.installed))
   const autoApprove = !!(invite.info?.valid && invite.info.auto_approve)
   const [form, setForm] = useState({
     login_id: '', email: '', password: '', password2: '', name: '', cohort: '', class_name: '', phone: '',
   })
-  const [mode, setMode] = useState<Mode>('id')
+  // 총무(운영진)는 이메일 가입을 권한다(비밀번호를 잊어도 메일로 직접 바꿈)
+  const [mode, setMode] = useState<Mode>(newOrg ? 'email' : 'id')
   const [birthday, setBirthday] = useState(EMPTY_BIRTHDAY)
   const [consent, setConsent] = useState(false)
   const [showConsent, setShowConsent] = useState(false)
@@ -49,7 +56,11 @@ export function SignupPage() {
   const [error, setError] = useState<string | null>(null)
   const [sentTo, setSentTo] = useState<string | null>(null)
 
-  if (!loading && session) return <Navigate to="/" replace />
+  if (!loading && session) {
+    // 로그인한 사람이 초대 링크를 열었으면: 그 모임에 들어가기
+    if (invite.code) return <JoinInviteCard code={invite.code} info={invite.info} />
+    return <Navigate to={newOrg ? '/new-org' : '/'} replace />
+  }
 
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) =>
     setForm((f) => ({ ...f, [k]: e.target.value }))
@@ -80,8 +91,8 @@ export function SignupPage() {
         // privacy_consent 가 true 가 아니면 서버에서 가입을 거부한다.
         data: {
           name: form.name.trim(),
-          cohort: org.group1_label ? form.cohort.trim() : '',
-          class_name: org.group2_label ? form.class_name.trim() : '',
+          cohort: !accountOnly && org.group1_label ? form.cohort.trim() : '',
+          class_name: !accountOnly && org.group2_label ? form.class_name.trim() : '',
           phone: form.phone.trim(),
           privacy_consent: true,
           privacy_consent_version: PRIVACY_CONSENT_VERSION,
@@ -91,6 +102,8 @@ export function SignupPage() {
           birth_lunar: bd.birth_lunar,
           // 초대 링크(서버가 코드를 다시 확인한다. 끊겼거나 만료면 그냥 승인 대기)
           ...(invite.code ? { invite_code: invite.code } : {}),
+          // 새 모임을 만들 사람: 기존 모임에 가입 신청하지 않는다(로그인 뒤 모임 만들기 화면)
+          ...(newOrg ? { new_org: true } : {}),
         },
       },
     })
@@ -130,8 +143,22 @@ export function SignupPage() {
     <div className="auth-screen">
       <form className="card auth-card" onSubmit={onSubmit}>
         <div className="auth-brand">
-          <h1>{invite.info?.org_name || org.org_name} 회원가입</h1>
-          <p className="muted">{autoApprove ? '가입하면 바로 이용할 수 있습니다.' : '가입 후 관리자 승인을 거쳐 이용할 수 있습니다.'}</p>
+          {newOrg ? (
+            <>
+              <h1>새 모임 만들기</h1>
+              <p className="muted">먼저 총무님 계정을 만듭니다. 다음 화면에서 모임 이름을 정하면 바로 시작해요.</p>
+            </>
+          ) : accountOnly ? (
+            <>
+              <h1>{APP_NAME} 계정 만들기</h1>
+              <p className="muted">계정을 만든 뒤 초대 링크로 모임에 들어가거나 새 모임을 만듭니다.</p>
+            </>
+          ) : (
+            <>
+              <h1>{invite.info?.org_name || org.org_name} 회원가입</h1>
+              <p className="muted">{autoApprove ? '가입하면 바로 이용할 수 있습니다.' : '가입 후 관리자 승인을 거쳐 이용할 수 있습니다.'}</p>
+            </>
+          )}
         </div>
         {invite.code && invite.info && (
           invite.info.valid
@@ -140,7 +167,9 @@ export function SignupPage() {
         )}
         {error && <div className="alert alert-error">{error}</div>}
 
-        <KakaoButton label="카카오로 간편 가입" onError={setError} />
+        <span onClickCapture={() => { if (newOrg) sessionStorage.setItem('wantNewOrg', '1') }}>
+          <KakaoButton label="카카오로 간편 가입" onError={setError} />
+        </span>
 
         <div className="segmented signup-mode" role="group" aria-label="가입 방법">
           <button type="button" className={mode === 'id' ? 'active' : ''} onClick={() => { setMode('id'); setError(null) }}>
@@ -186,7 +215,7 @@ export function SignupPage() {
           <span>이름 *</span>
           <input autoComplete="name" required value={form.name} onChange={set('name')} />
         </label>
-        {(org.group1_label || org.group2_label) && (
+        {!accountOnly && (org.group1_label || org.group2_label) && (
           <div className="field-row">
             {org.group1_label && (
               <label className="field">
@@ -229,13 +258,65 @@ export function SignupPage() {
         </div>
 
         <button className="btn btn-primary btn-block" disabled={busy || !consent}>
-          {busy ? '처리 중…' : '가입 신청'}
+          {busy ? '처리 중…' : accountOnly ? '계정 만들기' : '가입 신청'}
         </button>
         <div className="auth-links">
           <span className="muted">이미 계정이 있나요?</span>
-          <Link to="/login">로그인</Link>
+          {/* 초대 링크로 왔으면 로그인 뒤 다시 이 초대 화면으로 */}
+          <Link to="/login" onClick={() => { if (invite.code) sessionStorage.setItem('afterLogin', `/join/${invite.code}`) }}>로그인</Link>
         </div>
+        {!newOrg && !invite.code && (
+          <p className="small muted center-text">총무·회장이신가요? <Link to="/start">우리 모임 새로 만들기</Link></p>
+        )}
       </form>
+    </div>
+  )
+}
+
+/** 로그인한 사람이 초대 링크를 열었을 때: 그 모임에 들어가기 */
+function JoinInviteCard({ code, info }: { code: string; info: InviteInfo | null }) {
+  const org = useOrg()
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const already = !!info?.org_id && org.orgs.some((o) => o.org_id === info.org_id)
+
+  async function onJoin() {
+    setBusy(true)
+    setError(null)
+    if (already && info?.org_id) {
+      const e = await switchOrg(info.org_id)
+      if (e) { setBusy(false); setError(e) }
+      return
+    }
+    const { error } = await supabase.rpc('join_org_by_invite', { p_code: code, p_privacy_consent: true })
+    if (error) {
+      setBusy(false)
+      return setError(error.code === 'PGRST202' ? '아직 여러 모임 기능이 설치되지 않았습니다. 총무에게 알려 주세요.' : errorMessage(error))
+    }
+    window.location.assign('/')
+  }
+
+  return (
+    <div className="auth-screen">
+      <div className="card auth-card">
+        <div className="auth-brand">
+          <h1>{info?.org_name ? `「${info.org_name}」 초대` : '모임 초대'}</h1>
+          {!info && <p className="muted">초대 링크를 확인하는 중…</p>}
+          {info && !info.valid && <p className="muted">이 초대 링크는 끊겼거나 기한이 지났습니다. 총무에게 새 링크를 요청하세요.</p>}
+          {info?.valid && (already
+            ? <p className="muted">이미 들어 있는 모임입니다. 이 모임 화면으로 바꿀까요?</p>
+            : <p className="muted">지금 계정 그대로 이 모임에 들어갑니다. {info.auto_approve ? '바로 쓸 수 있어요.' : '운영진이 확인한 뒤 쓸 수 있어요.'} 이름·연락처는 이 모임 운영진에게 보입니다.</p>)}
+        </div>
+        {error && <div className="alert alert-error">{error}</div>}
+        {info?.valid && (
+          <button type="button" className="btn btn-primary btn-block" disabled={busy} onClick={onJoin}>
+            {busy ? '처리 중…' : already ? '이 모임 보기' : '이 모임에 들어가기'}
+          </button>
+        )}
+        <div className="auth-links">
+          <Link to="/">← 지금 모임으로 돌아가기</Link>
+        </div>
+      </div>
     </div>
   )
 }

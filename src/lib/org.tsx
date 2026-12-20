@@ -1,5 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { supabase, APP_NAME } from './supabase'
+import { useLocation } from 'react-router-dom'
+import { useAuth } from './auth'
+import { setLinkOrg } from './share'
 
 export type OrgType = 'alumni' | 'club' | 'gye' | 'religion' | 'parents' | 'work' | 'other'
 
@@ -46,19 +49,41 @@ export const ORG_PRESETS: Record<OrgType, Omit<OrgSettings, 'org_name' | 'org_ty
   other: { member_word: '회원', group1_label: null, group1_required: false, group2_label: null, example: '우리 모임' },
 }
 
-/** 설정 표가 아직 없을 때(업데이트 SQL 전): 지금까지와 같은 동창회 말 */
+/** 보고 있는 모임이 없을 때(로그인 전 · 아직 모임에 안 들어감): 어느 모임에도 맞는 말 */
 export const DEFAULT_ORG: OrgSettings = {
   org_name: APP_NAME,
-  org_type: 'alumni',
-  member_word: '동문',
-  group1_label: '기수',
-  group1_required: true,
-  group2_label: '반',
+  org_type: 'other',
+  member_word: '회원',
+  group1_label: null,
+  group1_required: false,
+  group2_label: null,
+}
+
+/** 내가 들어 있는 모임(my_orgs) */
+export interface MyOrg {
+  org_id: string
+  org_name: string
+  org_type: OrgType
+  status: 'pending' | 'approved' | 'rejected'
+  role: string
+  is_current: boolean
+}
+
+/** 모임을 바꾸면 화면 전체를 새로 불러온다(이전 모임 자료가 남지 않게) */
+export async function switchOrg(orgId: string, path = '/'): Promise<string | null> {
+  const { error } = await supabase.rpc('set_active_org', { p_org_id: orgId })
+  if (error) return error.message
+  window.location.assign(path)
+  return null
 }
 
 interface OrgContextValue extends OrgSettings {
-  /** 설정 표가 DB 에 있음 */
+  /** 보고 있는 모임이 있음(모임 정보 한 줄이 보임) */
   installed: boolean
+  /** 보고 있는 모임 id (여러 모임 업데이트 SQL 전이면 null) */
+  orgId: string | null
+  /** 내가 들어 있는 모임들(로그인 전이면 빈 목록) */
+  orgs: MyOrg[]
   loading: boolean
   refresh: () => Promise<void>
   /** "기수 · 반" 처럼 회원 구분 값 묶어 보여주기 */
@@ -70,22 +95,34 @@ interface OrgContextValue extends OrgSettings {
 const OrgContext = createContext<OrgContextValue | null>(null)
 
 export function OrgProvider({ children }: { children: ReactNode }) {
+  const { session, member } = useAuth()
+  const userId = session?.user.id ?? null
   const [settings, setSettings] = useState<OrgSettings>(DEFAULT_ORG)
   const [installed, setInstalled] = useState(false)
+  const [orgId, setOrgId] = useState<string | null>(null)
+  const [orgs, setOrgs] = useState<MyOrg[]>([])
   const [loading, setLoading] = useState(true)
+  const location = useLocation()
 
   const refresh = useCallback(async () => {
-    const { data, error } = await supabase
-      .from('org_settings')
-      .select('*')
-      .maybeSingle()
+    const [{ data, error }, mine] = await Promise.all([
+      supabase.from('org_settings').select('*').maybeSingle(),
+      userId ? supabase.rpc('my_orgs') : Promise.resolve({ data: [] as MyOrg[], error: null }),
+    ])
+    // 업데이트 SQL(20270111) 전이면 my_orgs 가 없다: 모임 하나로 동작
+    setOrgs(mine.error ? [] : ((mine.data as MyOrg[] | null) ?? []))
     setLoading(false)
     if (error || !data) {
       setInstalled(false)
+      setOrgId(null)
+      setLinkOrg(null)
+      setSettings(DEFAULT_ORG)
       return
     }
     setInstalled(true)
-    const d = data as OrgSettings
+    const d = data as OrgSettings & { org_id?: string }
+    setOrgId(d.org_id ?? null)
+    setLinkOrg(d.org_id ?? null)
     setSettings({
       org_name: d.org_name, org_type: d.org_type, member_word: d.member_word,
       group1_label: d.group1_label, group1_required: d.group1_required, group2_label: d.group2_label,
@@ -94,11 +131,27 @@ export function OrgProvider({ children }: { children: ReactNode }) {
       receipts_public: d.receipts_public,
       birthday_board: d.birthday_board,
     })
-  }, [])
+  }, [userId])
 
+  // 로그인·로그아웃하거나 보는 모임이 바뀌면 다시 불러온다
   useEffect(() => {
     void refresh()
-  }, [refresh])
+  }, [refresh, member?.id])
+
+  // 카톡 링크의 ?org= : 그 모임 회원이면 그 모임으로 바꿔서 연다
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    const want = params.get('org')
+    if (!want || !orgId || orgs.length === 0) return
+    params.delete('org')
+    const rest = params.toString()
+    const path = window.location.pathname + (rest ? `?${rest}` : '')
+    if (want !== orgId && orgs.some((o) => o.org_id === want)) {
+      void switchOrg(want, path)
+    } else {
+      window.history.replaceState(null, '', path)
+    }
+  }, [orgId, orgs, location.pathname, location.search])
 
   useEffect(() => {
     document.title = settings.org_name
@@ -109,13 +162,15 @@ export function OrgProvider({ children }: { children: ReactNode }) {
     return {
       ...settings,
       installed,
+      orgId,
+      orgs,
       loading,
       refresh,
       groupLabels,
       groupText: (g1, g2) =>
         [settings.group1_label ? g1 : null, settings.group2_label ? g2 : null].filter(Boolean).join(' · '),
     }
-  }, [settings, installed, loading, refresh])
+  }, [settings, installed, orgId, orgs, loading, refresh])
 
   return <OrgContext.Provider value={value}>{children}</OrgContext.Provider>
 }
