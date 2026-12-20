@@ -1,5 +1,6 @@
 import { saveDuesStart, thisMonthInput } from '../components/DuesStart'
 import { monthText } from '../lib/dues'
+import { accountText, isIdEmail } from '../lib/loginId'
 import { useCallback, useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
@@ -124,7 +125,7 @@ function ApprovalTab() {
               <li key={m.id} className="list-item list-item-wrap">
                 <div>
                   <b>{m.name}</b> <span className="muted">{org.groupText(m.cohort, m.class_name)}</span>
-                  <div className="muted small">{m.email} {m.phone && `· ${m.phone}`}</div>
+                  <div className="muted small">{accountText(m.email)} {m.phone && `· ${m.phone}`}</div>
                   <div className="muted small">
                     신청 {formatDateTime(m.created_at)} · 개인정보 동의 {m.privacy_consent_at ? formatDateTime(m.privacy_consent_at) : '없음'}
                   </div>
@@ -155,7 +156,7 @@ function ApprovalTab() {
               <li key={m.id} className="list-item list-item-wrap">
                 <div>
                   <b>{m.name}</b> <span className="muted">{org.groupText(m.cohort, m.class_name)}</span>
-                  <div className="muted small">{m.email} · 반려 {formatDateTime(m.rejected_at)}</div>
+                  <div className="muted small">{accountText(m.email)} · 반려 {formatDateTime(m.rejected_at)}</div>
                   <div className="small">사유: {m.rejected_reason || '-'}</div>
                 </div>
                 <AdminButton variant="secondary" onClick={() => approve(m)} disabled={busyId === m.id}>다시 승인</AdminButton>
@@ -185,6 +186,7 @@ function RolesTab() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [info, setInfo] = useState<string | null>(null)
+  const [tempPw, setTempPw] = useState<{ memberId: string; id: string; pw: string } | null>(null)
   const canAssign = hasPermission(myRole, 'super_admin')
 
   const load = useCallback(async () => {
@@ -213,6 +215,20 @@ function RolesTab() {
     setInfo(`${r.name} 님의 역할을 ${ROLE_LABEL[role]}(으)로 변경했습니다.`)
     if (r.id === me?.id) await refresh()
     void load()
+  }
+
+  async function resetPassword(r: RoleRow) {
+    if (!confirm(`${r.name} 님의 비밀번호를 새 임시 비밀번호로 바꿀까요?\n지금 쓰던 비밀번호로는 더 이상 로그인할 수 없습니다.`)) return
+    setError(null)
+    setInfo(null)
+    setTempPw(null)
+    const { data, error } = await supabase.rpc('admin_reset_password', { p_member_id: r.id })
+    if (error) {
+      return setError(/admin_reset_password|schema cache|does not exist/i.test(error.message)
+        ? '비밀번호 초기화는 업데이트 SQL(20261228) 실행 후 쓸 수 있습니다.'
+        : errorMessage(error))
+    }
+    setTempPw({ memberId: r.id, id: accountText(r.email), pw: String(data) })
   }
 
   async function withdraw(r: RoleRow) {
@@ -257,7 +273,7 @@ function RolesTab() {
                 <li key={r.id} className="list-item list-item-wrap">
                   <div>
                     <b>{r.name}</b> {r.id === me?.id && <span className="badge">나</span>}
-                    <div className="muted small">{[r.cohort, r.email ?? (r.user_id ? '' : '오프라인 회원')].filter(Boolean).join(' · ')}</div>
+                    <div className="muted small">{[r.cohort, r.email ? accountText(r.email) : (r.user_id ? '' : '오프라인 회원')].filter(Boolean).join(' · ')}</div>
                   </div>
                   <div className="btn-row">
                     <select
@@ -269,10 +285,24 @@ function RolesTab() {
                       {ROLE_OPTIONS.map((o) => <option key={o} value={o}>{ROLE_LABEL[o]}</option>)}
                     </select>
                     {!canAssign && <span className="lock-badge">🔒 최고관리자 전용</span>}
+                    {isIdEmail(r.email) && r.id !== me?.id && (
+                      <AdminButton variant="secondary" className="btn-sm" onClick={() => resetPassword(r)}>
+                        비밀번호 초기화
+                      </AdminButton>
+                    )}
                     <AdminButton variant="danger" className="btn-sm" onClick={() => withdraw(r)} disabled={r.id === me?.id}>
                       탈퇴 처리
                     </AdminButton>
                   </div>
+                  {tempPw?.memberId === r.id && (
+                    <div className="alert alert-info temp-pw-box">
+                      <b>{r.name}</b> 님({tempPw.id})의 임시 비밀번호
+                      <div><span className="temp-pw">{tempPw.pw}</span></div>
+                      전화나 문자로 본인에게만 알려주세요. 로그인한 뒤 <b>내 정보 → 비밀번호 바꾸기</b>에서 새 비밀번호로 바꾸라고 안내해 주세요.
+                      이 상자를 닫으면 다시 볼 수 없습니다.
+                      <div><button type="button" className="btn btn-secondary btn-sm" onClick={() => setTempPw(null)}>알려줬어요 (닫기)</button></div>
+                    </div>
+                  )}
                 </li>
               )
             })}

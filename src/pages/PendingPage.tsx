@@ -1,4 +1,5 @@
 import { useOrg } from '../lib/org'
+import { accountText } from '../lib/loginId'
 import { useState } from 'react'
 import { Navigate } from 'react-router-dom'
 import { useAuth } from '../lib/auth'
@@ -52,7 +53,7 @@ export function PendingPage() {
         {member && (
           <dl className="kv">
             <dt>이름</dt><dd>{member.name}</dd>
-            <dt>이메일</dt><dd>{member.email}</dd>
+            <dt>계정</dt><dd>{accountText(member.email)}</dd>
             {org.groupLabels.length > 0 && (<><dt>{org.groupLabels.join(' / ')}</dt><dd>{org.groupText(member.cohort, member.class_name) || '-'}</dd></>)}
             <dt>신청일</dt><dd>{formatDateTime(member.created_at)}</dd>
           </dl>

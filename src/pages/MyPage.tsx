@@ -7,6 +7,7 @@ import { ROLE_DESCRIPTION } from '../lib/roles'
 import { errorMessage, formatDate } from '../lib/format'
 import { RoleBadge } from '../components/RoleBadge'
 import { TextSizeSetting } from '../components/TextSize'
+import { accountText, isIdEmail } from '../lib/loginId'
 
 /** 본인 정보: 연락처만 수정 가능(DB 트리거가 다른 컬럼 변경을 막음), 탈퇴 */
 export function MyPage() {
@@ -58,7 +59,7 @@ export function MyPage() {
         <h3>기본 정보</h3>
         <dl className="kv">
           <dt>이름</dt><dd>{member.name}</dd>
-          <dt>이메일</dt><dd>{member.email}</dd>
+          <dt>{isIdEmail(member.email) ? '아이디' : '이메일'}</dt><dd>{isIdEmail(member.email) ? accountText(member.email).replace('아이디 ', '') : member.email}</dd>
           {org.groupLabels.length > 0 && (<><dt>{org.groupLabels.join(' / ')}</dt><dd>{org.groupText(member.cohort, member.class_name) || '-'}</dd></>)}
           <dt>역할</dt><dd><RoleBadge role={role} /> {role && <span className="muted small">{ROLE_DESCRIPTION[role]}</span>}</dd>
           <dt>승인일</dt><dd>{formatDate(member.approved_at)}</dd>
@@ -87,6 +88,8 @@ export function MyPage() {
         <button className="btn btn-primary" disabled={busy}>{busy ? '저장 중…' : '저장'}</button>
       </form>
 
+      <PasswordChange />
+
       <section className="card danger-zone">
         <h3>회원 탈퇴</h3>
         <p className="small">
@@ -102,5 +105,48 @@ export function MyPage() {
         </button>
       </section>
     </div>
+  )
+}
+
+/** 로그인한 상태에서 비밀번호 바꾸기 (관리자에게 받은 임시 비밀번호를 바꿀 때 등) */
+function PasswordChange() {
+  const [pw, setPw] = useState('')
+  const [pw2, setPw2] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState<{ type: 'info' | 'error'; text: string } | null>(null)
+
+  async function onSubmit(e: FormEvent) {
+    e.preventDefault()
+    setMsg(null)
+    if (pw.length < 8) return setMsg({ type: 'error', text: '비밀번호는 8자 이상으로 정해주세요.' })
+    if (pw !== pw2) return setMsg({ type: 'error', text: '비밀번호 확인이 일치하지 않습니다.' })
+    setBusy(true)
+    const { error } = await supabase.auth.updateUser({ password: pw })
+    setBusy(false)
+    if (error) {
+      return setMsg({
+        type: 'error',
+        text: /different from the old|same password/i.test(error.message) ? '지금 비밀번호와 다른 비밀번호를 정하세요.' : errorMessage(error),
+      })
+    }
+    setPw('')
+    setPw2('')
+    setMsg({ type: 'info', text: '비밀번호를 바꿨습니다. 다음 로그인부터 새 비밀번호를 쓰세요.' })
+  }
+
+  return (
+    <form className="card" onSubmit={onSubmit}>
+      <h3>비밀번호 바꾸기</h3>
+      {msg && <div className={`alert alert-${msg.type}`}>{msg.text}</div>}
+      <div className="field-row">
+        <label className="field"><span>새 비밀번호 (8자 이상)</span>
+          <input type="password" autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} />
+        </label>
+        <label className="field"><span>새 비밀번호 확인</span>
+          <input type="password" autoComplete="new-password" value={pw2} onChange={(e) => setPw2(e.target.value)} />
+        </label>
+      </div>
+      <button className="btn btn-primary" disabled={busy || !pw}>{busy ? '바꾸는 중…' : '비밀번호 바꾸기'}</button>
+    </form>
   )
 }

@@ -1,3 +1,4 @@
+import { accountText } from '../lib/loginId'
 import { saveDuesStart } from '../components/DuesStart'
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { supabase } from '../lib/supabase'
@@ -56,8 +57,8 @@ export function MembersPage() {
         <AdminButton onClick={() => setShowForm((v) => !v)}>회원 직접 등록</AdminButton>
         <AdminButton requires="staff" variant="secondary" className="btn-sm" disabled={rows.length === 0} onClick={() =>
           downloadCsv(`회원명부_${new Date().toISOString().slice(0, 10)}.csv`,
-            ['이름', ...(org.group1_label ? [org.group1_label] : []), ...(org.group2_label ? [org.group2_label] : []), '직장', '직책', '전화', '이메일', '역할'],
-            filtered.map((r) => [r.name, ...(org.group1_label ? [r.cohort] : []), ...(org.group2_label ? [r.class_name] : []), r.company, r.job_title, r.phone, r.email, ROLE_LABEL[r.role]]))
+            ['이름', ...(org.group1_label ? [org.group1_label] : []), ...(org.group2_label ? [org.group2_label] : []), '직장', '직책', '전화', '아이디·이메일', '역할'],
+            filtered.map((r) => [r.name, ...(org.group1_label ? [r.cohort] : []), ...(org.group2_label ? [r.class_name] : []), r.company, r.job_title, r.phone, accountText(r.email), ROLE_LABEL[r.role]]))
         }>📥 명부 엑셀</AdminButton>
       </div>
 
@@ -93,7 +94,7 @@ export function MembersPage() {
                   {m.phone || m.email ? (
                     <>
                       {m.phone && <a href={`tel:${m.phone}`}>{m.phone}</a>}
-                      {m.email && <span className="muted">{m.email}</span>}
+                      {m.email && <span className="muted">{accountText(m.email)}</span>}
                     </>
                   ) : (
                     <span className="muted">연락처 비공개</span>

@@ -6,13 +6,20 @@ import { useAuth } from '../lib/auth'
 import { errorMessage } from '../lib/format'
 import { privacyConsentItems, PRIVACY_CONSENT_VERSION } from '../lib/privacy'
 import { KakaoButton } from '../components/KakaoLogin'
+import { idToEmail, loginIdError, normalizeLoginId } from '../lib/loginId'
+
+type Mode = 'id' | 'email'
+
+/** 아이디 가입이 막혔을 때(= Supabase 'Confirm email' 이 켜져 있을 때) 나는 오류 */
+const ID_BLOCKED = /confirmation|sending|invalid|not authorized|Email address/i
 
 export function SignupPage() {
   const { session, loading } = useAuth()
   const org = useOrg()
   const [form, setForm] = useState({
-    email: '', password: '', password2: '', name: '', cohort: '', class_name: '', phone: '',
+    login_id: '', email: '', password: '', password2: '', name: '', cohort: '', class_name: '', phone: '',
   })
+  const [mode, setMode] = useState<Mode>('id')
   const [consent, setConsent] = useState(false)
   const [showConsent, setShowConsent] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -27,12 +34,17 @@ export function SignupPage() {
   async function onSubmit(e: FormEvent) {
     e.preventDefault()
     setError(null)
+    const loginId = normalizeLoginId(form.login_id)
+    if (mode === 'id') {
+      const bad = loginIdError(loginId)
+      if (bad) return setError(bad)
+    }
     if (form.password.length < 8) return setError('비밀번호는 8자 이상으로 정해주세요.')
     if (form.password !== form.password2) return setError('비밀번호 확인이 일치하지 않습니다.')
     if (!consent) return setError('개인정보 수집·이용에 동의해야 가입할 수 있습니다.')
 
     setBusy(true)
-    const email = form.email.trim()
+    const email = mode === 'id' ? idToEmail(loginId) : form.email.trim()
     const { data, error } = await supabase.auth.signUp({
       email,
       password: form.password,
@@ -51,9 +63,22 @@ export function SignupPage() {
       },
     })
     setBusy(false)
-    if (error) return setError(errorMessage(error))
+    if (error) {
+      if (mode === 'id' && /already registered|already exists/i.test(error.message)) {
+        return setError(`「${loginId}」는 이미 누가 쓰는 아이디입니다. 다른 아이디를 정하세요.`)
+      }
+      if (mode === 'id' && ID_BLOCKED.test(error.message)) {
+        return setError('아직 아이디 가입이 켜져 있지 않습니다. 「이메일로 가입」을 쓰거나 운영진에게 알려주세요. (운영진: Supabase에서 Confirm email 끄기)')
+      }
+      return setError(errorMessage(error))
+    }
     // 이메일 인증을 켜 둔 경우: 세션이 없고 인증 메일이 발송됨
-    if (!data.session) setSentTo(email)
+    if (!data.session) {
+      if (mode === 'id') {
+        return setError('아직 아이디 가입이 켜져 있지 않습니다. 운영진에게 알려주세요. (운영진: Supabase에서 Confirm email 끄기)')
+      }
+      setSentTo(email)
+    }
   }
 
   if (sentTo) {
@@ -80,10 +105,36 @@ export function SignupPage() {
 
         <KakaoButton label="카카오로 간편 가입" onError={setError} />
 
-        <label className="field">
-          <span>이메일 *</span>
-          <input type="email" autoComplete="email" required value={form.email} onChange={set('email')} />
-        </label>
+        <div className="segmented signup-mode" role="group" aria-label="가입 방법">
+          <button type="button" className={mode === 'id' ? 'active' : ''} onClick={() => { setMode('id'); setError(null) }}>
+            아이디로 가입
+          </button>
+          <button type="button" className={mode === 'email' ? 'active' : ''} onClick={() => { setMode('email'); setError(null) }}>
+            이메일로 가입
+          </button>
+        </div>
+        {mode === 'id' ? (
+          <label className="field">
+            <span>아이디 * (영문·숫자 4~20자)</span>
+            <input
+              autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} required
+              placeholder="예: 01012345678 또는 hong1975"
+              value={form.login_id} onChange={set('login_id')}
+            />
+            <small className="muted">외우기 쉽게 <b>휴대전화 번호</b>를 아이디로 써도 됩니다.</small>
+          </label>
+        ) : (
+          <label className="field">
+            <span>이메일 *</span>
+            <input type="email" autoComplete="email" required value={form.email} onChange={set('email')} />
+            <small className="muted">운영진(회장·총무·감사)은 이메일 가입을 권합니다. 비밀번호를 잊으면 메일로 직접 바꿀 수 있어요.</small>
+          </label>
+        )}
+        {mode === 'id' && (
+          <p className="muted small signup-id-note">
+            아이디로 가입하면 비밀번호를 잊었을 때 <b>운영진에게 임시 비밀번호</b>를 받아야 합니다.
+          </p>
+        )}
         <div className="field-row">
           <label className="field">
             <span>비밀번호 * (8자 이상)</span>
