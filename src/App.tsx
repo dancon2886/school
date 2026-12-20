@@ -35,6 +35,8 @@ import { BylawsPage } from './pages/BylawsPage'
 import { MeetingsPage } from './pages/MeetingsPage'
 import { NewOrgPage } from './pages/NewOrgPage'
 import { PlanPage } from './pages/PlanPage'
+import { LegalPage } from './pages/LegalPage'
+import { IntroPage } from './pages/IntroPage'
 
 function FullScreenLoading() {
   return (
@@ -81,6 +83,9 @@ function AppRoutes() {
       {/* 새 모임 만들기(총무 계정부터) */}
       <Route path="/start" element={<SignupPage />} />
       <Route path="/reset-password" element={<ResetPasswordPage />} />
+      <Route path="/intro" element={<IntroPage />} />
+      <Route path="/terms" element={<LegalPage kind="terms" />} />
+      <Route path="/privacy" element={<LegalPage kind="privacy" />} />
 
       <Route element={<RequireSession />}>
         <Route path="/pending" element={<PendingPage />} />

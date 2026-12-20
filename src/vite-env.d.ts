@@ -9,3 +9,6 @@ interface ImportMetaEnv {
 interface ImportMeta {
   readonly env: ImportMetaEnv
 }
+
+/** 앱 버전(vite.config.ts 의 define) */
+declare const __APP_VERSION__: string

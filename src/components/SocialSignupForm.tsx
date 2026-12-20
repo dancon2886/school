@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom'
 import { useState, type FormEvent } from 'react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
@@ -93,6 +94,7 @@ export function SocialSignupForm() {
               ))}
             </dl>
           )}
+          <p className="muted small consent-legal">가입하면 <Link to="/terms">이용약관</Link>에 동의하는 것으로 봅니다. 자세한 내용은 <Link to="/privacy">개인정보처리방침</Link>을 확인하세요.</p>
         </div>
 
         <button className="btn btn-primary btn-block" disabled={busy || !consent}>{busy ? '처리 중…' : '가입 신청'}</button>

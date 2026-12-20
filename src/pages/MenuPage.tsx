@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom'
+import { LegalLinks } from './LegalPage'
 import { MENU } from '../lib/menu'
 import { useAuth } from '../lib/auth'
 import { useMenuSettings } from '../lib/menuSettings'
@@ -29,6 +30,7 @@ export function MenuPage() {
         </Link>
       </div>
       <button type="button" className="btn btn-ghost btn-block" onClick={signOut}>로그아웃</button>
+      <LegalLinks className="center-text" />
     </div>
   )
 }

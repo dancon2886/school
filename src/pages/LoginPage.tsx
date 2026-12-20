@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { TextSizeButton } from '../components/TextSize'
+import { LegalLinks } from './LegalPage'
 import { Link, Navigate, useLocation } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useOrg } from '../lib/org'
@@ -91,8 +92,10 @@ export function LoginPage() {
           <button type="button" className="link-btn" onClick={onResetPassword} disabled={busy}>비밀번호 찾기</button>
         </div>
         <p className="small muted center-text">총무·회장이신가요? <Link to="/start">우리 모임 새로 만들기</Link></p>
+        <p className="small muted center-text">처음이신가요? <Link to="/intro">이 앱 소개 보기</Link></p>
         <TextSizeButton className="link-btn text-size-link" withText />
       </form>
+      <LegalLinks className="center-text" />
     </div>
   )
 }

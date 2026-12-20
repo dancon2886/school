@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom'
 import { CouponForm, PlanStatus } from '../components/PlanParts'
 import { FREE_FEATURES, PAID_FEATURES, PLANS, discounted, usePlan, won } from '../lib/plan'
 
@@ -70,6 +71,7 @@ export function PlanPage() {
           <li>요금제가 끝나도 <b>자료는 지워지지 않습니다.</b> 보기와 엑셀 백업은 언제나 됩니다. 유료 기능, 새 회원 승인(한도 초과 시), 사진 올리기(용량 초과 시)만 멈춥니다.</li>
           <li>요금은 회원 한 명이 아니라 <b>모임 하나</b> 기준입니다. 보통 총무가 모임 운영비로 냅니다.</li>
           <li>카드 결제는 준비 중입니다. 지금은 쿠폰으로 유료 요금제를 쓸 수 있습니다.</li>
+          <li>요금제와 쿠폰에 관한 자세한 기준은 <Link to="/terms">이용약관</Link> 제7조에 있습니다.</li>
         </ul>
       </section>
     </div>

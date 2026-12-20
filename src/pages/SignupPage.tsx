@@ -6,6 +6,7 @@ import { useOrg } from '../lib/org'
 import { useAuth } from '../lib/auth'
 import { errorMessage } from '../lib/format'
 import { privacyConsentItems, PRIVACY_CONSENT_VERSION } from '../lib/privacy'
+import { savePendingCoupon } from '../lib/pendingCoupon'
 import { KakaoButton } from '../components/KakaoLogin'
 import { idToEmail, loginIdError, normalizeLoginId } from '../lib/loginId'
 import { BirthdayInput, birthdayColumns, birthdayError, EMPTY_BIRTHDAY } from '../components/BirthdayInput'
@@ -42,6 +43,8 @@ export function SignupPage() {
   const [params] = useSearchParams()
   // 「새 모임 만들기」로 왔거나, 여러 모임 사이트에서 초대 없이 가입: 계정만 만든다
   const newOrg = location.pathname === '/start' || params.get('new') === '1'
+  // /start?coupon=… 로 왔으면 쿠폰을 기억해 두었다가 모임을 만들 때 등록
+  useState(() => savePendingCoupon(params))
   const accountOnly = !invite.code && (newOrg || (!org.loading && !org.installed))
   const autoApprove = !!(invite.info?.valid && invite.info.auto_approve)
   const [form, setForm] = useState({
@@ -255,6 +258,7 @@ export function SignupPage() {
               ))}
             </dl>
           )}
+          <p className="muted small consent-legal">가입하면 <Link to="/terms">이용약관</Link>에 동의하는 것으로 봅니다. 자세한 내용은 <Link to="/privacy">개인정보처리방침</Link>을 확인하세요.</p>
         </div>
 
         <button className="btn btn-primary btn-block" disabled={busy || !consent}>

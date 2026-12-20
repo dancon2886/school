@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useAutoMonthlyDues } from '../lib/autoDues'
+import { LegalLinks } from '../pages/LegalPage'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useOrg } from '../lib/org'
@@ -53,6 +54,7 @@ export function Layout() {
           </NavLink>
           <TextSizeButton className="btn btn-ghost btn-block" withText />
           <button type="button" className="btn btn-ghost btn-block" onClick={signOut}>로그아웃</button>
+          <LegalLinks />
         </div>
       </aside>
 

@@ -5,6 +5,7 @@ import { useAuth } from '../lib/auth'
 import { ORG_PRESETS, ORG_TYPE_LABEL, switchOrg, useOrg, type OrgType } from '../lib/org'
 import { errorMessage } from '../lib/format'
 import { privacyConsentItems } from '../lib/privacy'
+import { clearPendingCoupon, getPendingCoupon, setCouponResult } from '../lib/pendingCoupon'
 
 const STATUS_TEXT = { pending: '승인 대기', approved: '', rejected: '반려' } as const
 const ROLE_TEXT: Record<string, string> = { super_admin: '최고관리자', admin: '관리자', auditor: '감사', member: '' }
@@ -110,6 +111,7 @@ export function CreateOrgForm() {
   const [myName, setMyName] = useState(member?.name ?? String(meta.name ?? meta.full_name ?? ''))
   const [consent, setConsent] = useState(!needConsent)
   const [showConsent, setShowConsent] = useState(false)
+  const [coupon, setCoupon] = useState(() => getPendingCoupon() ?? '')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
 
@@ -126,6 +128,13 @@ export function CreateOrgForm() {
       return setErr(error.code === 'PGRST202' ? '아직 여러 모임 기능이 설치되지 않았습니다(DB 업데이트 20270111 필요).' : errorMessage(error))
     }
     sessionStorage.removeItem('wantNewOrg')
+    // 쿠폰이 있으면 새 모임에 바로 등록(만든 사람이 최고관리자라 등록할 수 있다)
+    if (data && coupon.trim()) {
+      const r = await supabase.rpc('redeem_coupon', { p_code: coupon.trim() })
+      const res = r.data as { ok: boolean; message: string } | null
+      setCouponResult(res ? `${res.ok ? '🎟️ 쿠폰 등록: ' : '🎟️ 쿠폰을 등록하지 못했습니다: '}${res.message}${res.ok ? '' : ' (메뉴의 「요금제·쿠폰」에서 다시 넣을 수 있어요)'}` : '🎟️ 쿠폰을 등록하지 못했습니다. 메뉴의 「요금제·쿠폰」에서 다시 넣어 주세요.')
+    }
+    clearPendingCoupon()
     // 새 모임으로 바뀐 상태에서 처음부터 다시 불러온다
     window.location.assign(data ? '/?welcome=1' : '/')
   }
@@ -150,6 +159,12 @@ export function CreateOrgForm() {
         <span>내 이름(실명) *</span>
         <input required maxLength={30} value={myName} onChange={(e) => setMyName(e.target.value)} />
       </label>
+      <label className="field">
+        <span>쿠폰 번호 (있으면)</span>
+        <input value={coupon} onChange={(e) => setCoupon(e.target.value.toUpperCase())} placeholder="예: FREE-ABCD-EFGH"
+               autoCapitalize="characters" autoComplete="off" spellCheck={false} />
+        <small className="muted">모임을 만들면서 바로 등록됩니다. 나중에 메뉴의 「요금제·쿠폰」에서 넣어도 됩니다.</small>
+      </label>
       {needConsent && (
         <div className="consent-box">
           <label className="checkbox">
@@ -170,6 +185,7 @@ export function CreateOrgForm() {
         {busy ? '만드는 중…' : '모임 만들기'}
       </button>
       <p className="muted small">만든 사람이 최고관리자(총무)가 됩니다. 다 만들면 초대 링크를 단톡방에 올려 회원을 모으세요.</p>
+      <p className="muted small">모임을 만들면 <Link to="/terms">이용약관</Link>과 <Link to="/privacy">개인정보처리방침</Link>에 동의하는 것으로 봅니다.</p>
     </form>
   )
 }

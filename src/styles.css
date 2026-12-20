@@ -1019,3 +1019,62 @@ html.big-text .ms-cell { font-size: 0.8rem; }
 @media (min-width: 760px) {
   .plan-compare { grid-template-columns: repeat(3, 1fr); }
 }
+
+/* ---------- 이용약관·개인정보처리방침 ---------- */
+.legal-page { max-width: 720px; margin: 0 auto; padding: 20px 18px 48px; background: var(--card); min-height: 100vh; }
+.legal-head { padding-bottom: 14px; border-bottom: 1px solid var(--line); margin-bottom: 8px; }
+.legal-head h1 { margin: 12px 0 2px; font-size: 1.5rem; }
+.legal-head p { margin: 0; }
+.legal-section { padding: 14px 0 4px; }
+.legal-section h2 { font-size: 1.02rem; margin: 0 0 6px; }
+.legal-section p, .legal-section li { font-size: 0.95rem; line-height: 1.7; }
+.legal-section ul { margin: 0 0 0.6em; padding-left: 1.2em; }
+.legal-links { margin: 18px 0 6px; color: var(--muted); }
+.legal-links a { color: var(--muted); }
+.legal-links b { color: var(--text); }
+.sidebar-footer .legal-links { margin: 6px 4px 0; font-size: 0.75rem; }
+.consent-legal { margin: 8px 0 0; }
+.welcome-coupon { margin: 8px 0 0; font-weight: 600; }
+
+/* ---------- 소개 화면 (친구에게 보내는 링크) ---------- */
+.intro { max-width: 640px; margin: 0 auto; padding: 14px 20px 40px; }
+.intro-top { display: flex; justify-content: space-between; align-items: center; padding: 4px 0 18px; }
+.intro-brand { display: inline-flex; align-items: center; gap: 8px; font-weight: 700; color: var(--brand-dark); }
+.intro-coupon {
+  position: relative; margin: 0 0 22px; padding: 14px 16px 14px 18px;
+  background: var(--seal-soft); border: 1.5px dashed var(--seal); border-radius: 12px;
+}
+.intro-coupon-tag { display: inline-block; font-weight: 700; color: var(--seal); font-size: 0.9rem; }
+.intro-coupon p { margin: 4px 0 8px; font-size: 0.95rem; }
+.intro-coupon code {
+  display: inline-block; background: var(--card); border: 1px solid var(--seal); color: var(--seal);
+  font-size: 1rem; letter-spacing: 0.08em; padding: 4px 10px; border-radius: 6px;
+}
+.intro-hero h1 { font-size: clamp(1.9rem, 7.4vw, 2.6rem); line-height: 1.25; letter-spacing: -0.02em; margin: 0 0 14px; color: var(--text); }
+.intro-lead { font-size: 1.05rem; line-height: 1.7; color: #3a4357; margin: 0 0 20px; max-width: 34em; }
+.intro-cta { min-height: 52px; font-size: 1.08rem; padding: 0 28px; }
+.intro-hero .intro-cta + p { margin-top: 10px; }
+.intro-sample { margin: 30px 0 8px; }
+.intro-sample .stamp-card { box-shadow: 0 10px 30px rgba(31, 78, 140, 0.10); }
+.intro-sample figcaption { margin-top: 8px; }
+.intro-block { margin-top: 34px; }
+.intro-block h2 { font-size: 1.15rem; margin: 0 0 12px; padding-bottom: 8px; border-bottom: 2px solid var(--text); }
+.intro-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.intro-list li { display: grid; grid-template-columns: 30px 1fr; gap: 6px; font-size: 1rem; line-height: 1.6; }
+.intro-trust { margin: 0; padding-left: 1.2em; display: grid; gap: 8px; line-height: 1.6; }
+.intro-steps { list-style: none; counter-reset: step; margin: 0; padding: 0; display: grid; gap: 14px; }
+.intro-steps li { counter-increment: step; display: grid; grid-template-columns: 40px 1fr; column-gap: 10px; }
+.intro-steps li::before {
+  content: counter(step); grid-row: span 2; width: 34px; height: 34px; border-radius: 50%;
+  display: grid; place-items: center; font-family: var(--display); font-weight: 700;
+  color: var(--seal); border: 2px solid var(--seal);
+}
+.intro-steps b { font-size: 1.02rem; }
+.intro-steps span { color: var(--muted); font-size: 0.93rem; line-height: 1.6; }
+.intro-price { width: 100%; border-collapse: collapse; margin-bottom: 10px; font-size: 0.98rem; }
+.intro-price th, .intro-price td { text-align: left; padding: 9px 6px; border-bottom: 1px solid var(--line); }
+.intro-price thead th { color: var(--muted); font-weight: 500; font-size: 0.85rem; }
+.intro-price td:last-child, .intro-price thead th:last-child { text-align: right; }
+.intro-end { margin-top: 36px; padding: 24px 0 8px; border-top: 1px solid var(--line); text-align: center; }
+.intro-end .intro-cta { width: 100%; max-width: 360px; }
+.intro-end p { margin-top: 10px; }

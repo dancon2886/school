@@ -1,6 +1,7 @@
 import { BirthdayBoard } from '../components/BirthdayBoard'
 import { HandoverNotice } from './HandoverPage'
 import { UnpaidBoard } from '../components/UnpaidBoard'
+import { takeCouponResult } from '../lib/pendingCoupon'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { OrgSwitcher } from '../components/OrgPicker'
@@ -23,6 +24,7 @@ export function DashboardPage() {
   const navigate = useNavigate()
   const org = useOrg()
   const welcome = useSearchParams()[0].get('welcome') === '1'
+  const [couponResult] = useState(() => (welcome ? takeCouponResult() : null))
   const { isLocked } = useMenuSettings()
   const [pendingCount, setPendingCount] = useState<number | null>(null)
   const [notifications, setNotifications] = useState<NotificationRow[]>([])
@@ -89,6 +91,7 @@ export function DashboardPage() {
       {welcome && (
         <div className="alert alert-info welcome-org">
           🎉 <b>{org.org_name}</b> 모임을 만들었습니다. 아래 「처음 설정」을 차례로 해 보세요. 회원은 <Link to="/admin">관리자 설정 → 가입 승인</Link> 아래의 초대 링크를 단톡방에 올리면 모입니다.
+          {couponResult && <p className="welcome-coupon">{couponResult}</p>}
         </div>
       )}
 
