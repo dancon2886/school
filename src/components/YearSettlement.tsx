@@ -23,13 +23,6 @@ interface Settlement {
   top_expenses: { occurred_at: string; amount: number; category: string; description: string | null; counterparty: string | null; has_receipt: boolean }[]
   receipts: { expense_count: number; with_receipt: number }
   dues: { assessed_total: number; paid_total: number; unpaid_total: number; members: number; unpaid_members: number }
-  lock: { name: string; status: 'open' | 'pending_approval' | 'closed' } | null
-}
-
-const LOCK_TEXT: Record<'open' | 'pending_approval' | 'closed', string> = {
-  open: '마감 전',
-  pending_approval: '감사 확인 대기 (거래 잠김)',
-  closed: '마감 확정 (거래 잠김)',
 }
 
 /** '2026-03-05' → '3월 5일' */
@@ -248,10 +241,6 @@ function Report({ s, orgName }: { s: Settlement; orgName: string }) {
           {s.receipts.expense_count === 0 ? '지출이 없습니다.'
             : noReceipt === 0 ? `✓ 지출 ${s.receipts.expense_count}건 모두 영수증이 있습니다.`
             : <>🧾 지출 {s.receipts.expense_count}건 중 <b>{noReceipt}건</b>은 영수증이 없습니다. (회계 → 「영수증 없는 지출만」에서 확인)</>}
-        </li>
-        <li>
-          장부 마감: <b>{s.lock ? LOCK_TEXT[s.lock.status] : '마감 전'}</b>
-          {(!s.lock || s.lock.status === 'open') && <span className="muted"> — 총회 보고가 끝나면 아래 「장부 마감」으로 잠글 수 있습니다(선택).</span>}
         </li>
       </ul>
     </div>

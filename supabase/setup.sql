@@ -3,7 +3,7 @@
 -- 자동 생성 파일입니다(npm run db:bundle). 직접 고치지 말고 supabase/migrations/ 를 고치세요.
 -- 사용법: Supabase 대시보드 > SQL Editor > New query 에 전체를 붙여넣고 Run.
 -- 전체가 하나의 트랜잭션으로 실행되므로, 중간에 오류가 나면 아무것도 적용되지 않습니다.
--- 포함 파일: 20261217000100_types_and_tables.sql, 20261217000200_helpers_and_triggers.sql, 20261217000300_rls_policies.sql, 20261217000400_auth_and_rpc.sql, 20261217000500_storage.sql, 20261217000600_seed.sql, 20261218000100_menu_visibility.sql, 20261219000100_dues_and_bank_import.sql, 20261220000100_monthly_dues_and_reports.sql, 20261221000100_org_settings.sql, 20261222000100_dues_share_links.sql, 20261223000100_big_text_default.sql, 20261224000100_dues_start_month.sql, 20261225000100_condolence_requests.sql, 20261226000100_kakao_login.sql, 20261227000100_transaction_receipts.sql, 20261228000100_id_login.sql, 20261229000100_birthday.sql, 20261230000100_year_settlement.sql, 20261231000100_unpaid_board.sql, 20270101000100_receipts_public.sql, 20270102000100_birthday_month.sql, 20270103000100_role_handover.sql, 20270104000100_bylaws.sql, 20270105000100_member_invites.sql, 20270106000100_event_fee_settlement.sql, 20270107000100_meetings.sql, 20270108000100_dues_account.sql, 20270109000100_backup.sql, 20270110000100_auto_monthly_dues.sql, 20270111000100_multi_tenant.sql, 20270112000100_delete_org.sql
+-- 포함 파일: 20261217000100_types_and_tables.sql, 20261217000200_helpers_and_triggers.sql, 20261217000300_rls_policies.sql, 20261217000400_auth_and_rpc.sql, 20261217000500_storage.sql, 20261217000600_seed.sql, 20261218000100_menu_visibility.sql, 20261219000100_dues_and_bank_import.sql, 20261220000100_monthly_dues_and_reports.sql, 20261221000100_org_settings.sql, 20261222000100_dues_share_links.sql, 20261223000100_big_text_default.sql, 20261224000100_dues_start_month.sql, 20261225000100_condolence_requests.sql, 20261226000100_kakao_login.sql, 20261227000100_transaction_receipts.sql, 20261228000100_id_login.sql, 20261229000100_birthday.sql, 20261230000100_year_settlement.sql, 20261231000100_unpaid_board.sql, 20270101000100_receipts_public.sql, 20270102000100_birthday_month.sql, 20270103000100_role_handover.sql, 20270104000100_bylaws.sql, 20270105000100_member_invites.sql, 20270106000100_event_fee_settlement.sql, 20270107000100_meetings.sql, 20270108000100_dues_account.sql, 20270109000100_backup.sql, 20270110000100_auto_monthly_dues.sql, 20270111000100_multi_tenant.sql, 20270112000100_delete_org.sql, 20270113000100_remove_fiscal_approval.sql
 -- =====================================================================
 
 begin;
@@ -7177,6 +7177,37 @@ revoke all on function public._apply_tenant_rules() from public, anon, authentic
 select public._apply_tenant_rules();
 
 select '모임 삭제 설치 완료' as result;
+
+
+-- >>>>>>>>>>>>>>>>>>>> 20270113000100_remove_fiscal_approval.sql
+-- =====================================================================
+-- 장부 마감(관리자 결산 요청 → 감사 승인) 기능 삭제
+-- ---------------------------------------------------------------------
+-- · 결산 요청·승인·반려 함수를 지운다.
+-- · 기간 잠금도 없앤다: 예전에 요청·확정한 기간이 있어도 그 기간 거래를 다시 고칠 수 있다.
+-- · 예전 마감 기록(fiscal_periods 표)은 지우지 않고 남겨 둔다(백업에도 그대로 나옴).
+-- · 감사 역할은 그대로: 전체 조회 + 감사 로그 열람(수정 불가).
+-- =====================================================================
+
+do $$
+begin
+  if to_regprocedure('public._apply_tenant_rules()') is null then
+    raise exception '먼저 20270111000100_multi_tenant.sql 을 실행하세요';
+  end if;
+end $$;
+
+drop function if exists public.request_fiscal_close(uuid);
+drop function if exists public.approve_fiscal_close(uuid, text);
+drop function if exists public.cancel_fiscal_close(uuid, text);
+
+-- 거래 잠금 검사(입출금 트리거·통장 내역 올리기에서 부름): 이제 잠긴 날짜는 없다
+create or replace function public.is_date_locked(p_date date)
+returns boolean language sql stable set search_path = ''
+as $$ select false $$;
+
+select public._apply_tenant_rules();
+
+select '장부 마감(감사 승인) 삭제 완료' as result;
 
 
 commit;

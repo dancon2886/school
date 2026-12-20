@@ -1,11 +1,7 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { supabase } from '../lib/supabase'
-import { useAuth } from '../lib/auth'
-import { hasPermission } from '../lib/roles'
-import { errorMessage, formatDate, formatDateTime, formatWon } from '../lib/format'
-import { nameOf, useMemberNames } from '../lib/useMemberNames'
+import { errorMessage, formatDateTime, formatWon } from '../lib/format'
 import { currentMonth, currentYear } from '../lib/dues'
-import { AdminButton } from '../components/AdminButton'
 import { YearPicker } from '../components/YearPicker'
 import { downloadCsv } from '../lib/csv'
 import { useOrg } from '../lib/org'
@@ -96,7 +92,6 @@ export function ReportsPage() {
           <DuesRates sum={sum} />
         </>
       )}
-      <FiscalPeriods year={year} onChanged={load} />
     </div>
   )
 }
@@ -289,149 +284,5 @@ function DuesRates({ sum }: { sum: Summary }) {
         })}
       </div>
     </section>
-  )
-}
-
-// ---------------------------------------------------------------------
-// 결산: 관리자 요청 → 감사 승인(확정). 요청 시점부터 그 기간 거래가 잠긴다
-// ---------------------------------------------------------------------
-interface Period {
-  id: string
-  name: string
-  start_date: string
-  end_date: string
-  status: 'open' | 'pending_approval' | 'closed'
-  summary: { income_total: number; expense_total: number; transaction_count: number } | null
-  requested_by: string | null
-  requested_at: string | null
-  approved_by: string | null
-  approved_at: string | null
-  approval_note: string | null
-}
-
-const PERIOD_STATUS: Record<Period['status'], string> = {
-  open: '마감 전',
-  pending_approval: '감사 확인 대기',
-  closed: '마감 확정',
-}
-
-function FiscalPeriods({ year, onChanged }: { year: number; onChanged: () => void }) {
-  const { role } = useAuth()
-  const names = useMemberNames()
-  const isAuditor = role === 'auditor'
-  const [rows, setRows] = useState<Period[]>([])
-  const [error, setError] = useState<string | null>(null)
-  const [creating, setCreating] = useState(false)
-
-  const load = useCallback(async () => {
-    const { data, error } = await supabase.from('fiscal_periods').select('*').order('start_date', { ascending: false })
-    if (error) return setError(errorMessage(error))
-    setRows((data as Period[]) ?? [])
-  }, [])
-
-  useEffect(() => {
-    void load()
-  }, [load])
-
-  async function act(fn: string, args: Record<string, unknown>, confirmText?: string) {
-    if (confirmText && !confirm(confirmText)) return
-    setError(null)
-    const { error } = await supabase.rpc(fn, args)
-    if (error) return setError(errorMessage(error))
-    void load()
-    onChanged()
-  }
-
-  return (
-    <section className="card">
-      <div className="card-head">
-        <h3>🔒 장부 마감 <span className="muted small">(선택)</span></h3>
-        <AdminButton variant="secondary" className="btn-sm" onClick={() => setCreating((v) => !v)}>마감할 기간 만들기</AdminButton>
-      </div>
-      <p className="muted small">
-        총회 보고가 끝난 뒤, 그 해 장부를 <b>아무도 고칠 수 없게 잠그는</b> 기능입니다. 쓰지 않아도 됩니다.
-        관리자가 <b>마감 요청</b>을 하면 그 기간 거래가 잠기고, <b>감사</b>가 확인 후 <b>승인</b>하면 마감이 확정됩니다.
-        마감된 기간에서 틀린 것을 찾으면 옛 기록을 고치지 않고 올해 날짜로 정정 거래를 남깁니다.
-      </p>
-      {error && <div className="alert alert-error">{error}</div>}
-      {creating && <PeriodForm year={year} onCancel={() => setCreating(false)} onSaved={() => { setCreating(false); void load() }} />}
-      {rows.length === 0 ? <p className="muted small">아직 마감한 기간이 없습니다.</p> : (
-        <ul className="list">
-          {rows.map((p) => (
-            <li key={p.id} className="list-item list-item-col">
-              <div className="card-head">
-                <span><b>{p.name}</b> <span className={`badge badge-period-${p.status}`}>{PERIOD_STATUS[p.status]}</span></span>
-                <span className="muted small">{formatDate(p.start_date)} ~ {formatDate(p.end_date)}</span>
-              </div>
-              {p.summary && (
-                <p className="small">
-                  마감 요청 때 합계: 수입 {formatWon(p.summary.income_total)} · 지출 {formatWon(p.summary.expense_total)} · 거래 {p.summary.transaction_count}건
-                </p>
-              )}
-              {p.requested_at && <span className="muted small">요청: {nameOf(names, p.requested_by)} · {formatDateTime(p.requested_at)}</span>}
-              {p.approved_at && <span className="muted small">승인: {nameOf(names, p.approved_by)} · {formatDateTime(p.approved_at)}</span>}
-              {p.approval_note && <span className="small">메모: {p.approval_note}</span>}
-              <div className="btn-row">
-                {p.status === 'open' && (
-                  <AdminButton className="btn-sm" onClick={() => act('request_fiscal_close', { p_period_id: p.id },
-                    `"${p.name}" 장부 마감을 요청할까요?\n요청하면 ${p.start_date} ~ ${p.end_date} 거래를 더 이상 추가·수정할 수 없습니다(감사가 반려하면 풀립니다).`)}>
-                    마감 요청
-                  </AdminButton>
-                )}
-                {p.status === 'pending_approval' && (
-                  <>
-                    <AdminButton requires="auditor" className="btn-sm" onClick={() => {
-                      const note = prompt('승인 메모(선택)')
-                      if (note === null) return
-                      void act('approve_fiscal_close', { p_period_id: p.id, p_note: note }, '확정하면 되돌릴 수 없습니다. 승인할까요?')
-                    }}>승인(확정)</AdminButton>
-                    {(isAuditor || hasPermission(role, 'admin')) && (
-                      <button type="button" className="btn btn-ghost btn-sm" onClick={() => {
-                        const reason = prompt(isAuditor ? '반려 사유를 입력하세요.' : '요청 취소 사유(선택)')
-                        if (reason === null) return
-                        void act('cancel_fiscal_close', { p_period_id: p.id, p_reason: reason })
-                      }}>{isAuditor ? '반려' : '요청 취소'}</button>
-                    )}
-                  </>
-                )}
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
-  )
-}
-
-function PeriodForm({ year, onCancel, onSaved }: { year: number; onCancel: () => void; onSaved: () => void }) {
-  const [name, setName] = useState(`${year}년 장부 마감`)
-  const [start, setStart] = useState(`${year}-01-01`)
-  const [end, setEnd] = useState(`${year}-12-31`)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-
-  async function onSubmit(e: FormEvent) {
-    e.preventDefault()
-    setBusy(true)
-    setError(null)
-    const { error } = await supabase.from('fiscal_periods').insert({ name: name.trim(), start_date: start, end_date: end })
-    setBusy(false)
-    if (error) return setError(errorMessage(error))
-    onSaved()
-  }
-
-  return (
-    <form className="inline-form" onSubmit={onSubmit}>
-      {error && <div className="alert alert-error">{error}</div>}
-      <label className="field"><span>이름</span><input required value={name} onChange={(e) => setName(e.target.value)} /></label>
-      <div className="field-row">
-        <label className="field"><span>시작일</span><input type="date" required value={start} onChange={(e) => setStart(e.target.value)} /></label>
-        <label className="field"><span>종료일</span><input type="date" required value={end} onChange={(e) => setEnd(e.target.value)} /></label>
-      </div>
-      <div className="btn-row">
-        <button className="btn btn-primary" disabled={busy}>{busy ? '저장 중…' : '만들기'}</button>
-        <button type="button" className="btn btn-ghost" onClick={onCancel}>취소</button>
-      </div>
-    </form>
   )
 }

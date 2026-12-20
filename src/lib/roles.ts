@@ -10,7 +10,7 @@ export const ROLE_LABEL: Record<AppRole, string> = {
 export const ROLE_DESCRIPTION: Record<AppRole, string> = {
   super_admin: '모든 기능 + 관리자 지정',
   admin: '회원·회비·회계·행사·공지 등록/수정',
-  auditor: '전체 조회 + 감사 로그 열람 + 결산 승인 (수정 불가)',
+  auditor: '전체 조회 + 감사 로그 열람 (수정 불가)',
   member: '조회·참여(참석 신청, 건의, 투표), 본인 연락처 수정',
 }
 

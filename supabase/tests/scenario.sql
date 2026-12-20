@@ -141,12 +141,7 @@ select pg_temp.check((select votes from get_poll_results((select id from polls))
 insert into suggestions(title, body) values ('건의', '주차 공간');
 select pg_temp.check((select count(*) from suggestions) = 1, 'member sees own suggestion');
 
--- 9. 결산: 관리자 요청 → 감사 승인 → 잠금
-select pg_temp.login('bob@x.com');
-insert into fiscal_periods(name, start_date, end_date) values ('2026 상반기', '2026-01-01', '2026-06-30');
-select pg_temp.expect_error($$update fiscal_periods set status='closed'$$, 'admin closes directly');
-select request_fiscal_close(id) from fiscal_periods;
-select pg_temp.expect_error($$select approve_fiscal_close((select id from fiscal_periods))$$, 'admin approves own close');
+-- 9. 감사: 조회만(장부 마감·감사 승인 기능은 20270113 에서 삭제)
 select pg_temp.login('carol@x.com');
 select pg_temp.check((select count(*) from transactions) = 3, 'auditor reads transactions');
 select pg_temp.check((select count(*) from audit_logs) > 0, 'auditor reads audit logs');
@@ -154,13 +149,13 @@ select pg_temp.check((select count(*) from dues_assessments where status='unpaid
 select pg_temp.expect_error($$insert into notices(title, body) values ('x','y')$$, 'auditor writes notice');
 update transactions set amount = 1;  -- no effect (no update policy for auditor)
 select pg_temp.check((select count(*) from transactions where amount = 1) = 0, 'auditor cannot update');
-select approve_fiscal_close(id, '이상 없음') from fiscal_periods;
-select pg_temp.check((select status from fiscal_periods) = 'closed', 'period closed');
+select pg_temp.check(to_regprocedure('public.approve_fiscal_close(uuid,text)') is null
+                 and to_regprocedure('public.request_fiscal_close(uuid)') is null, 'fiscal approval functions removed');
 select pg_temp.login('bob@x.com');
-select pg_temp.expect_error($$update transactions set description = '수정' where amount = 50000$$, 'update locked txn');
-select pg_temp.expect_error($$update transactions set deleted_at = now() where amount = 50000$$, 'soft delete locked txn');
-select pg_temp.expect_error($$insert into transactions(occurred_at, direction, amount) values ('2026-04-01 09:00+09', 'expense', 1000)$$, 'insert into locked period');
-select pg_temp.expect_error($$update fiscal_periods set name = 'x'$$, 'edit closed period');
+insert into fiscal_periods(name, start_date, end_date) values ('2026 상반기', '2026-01-01', '2026-06-30');
+select pg_temp.check(not is_date_locked('2026-03-01'), 'no locked dates');
+update transactions set description = '수정' where amount = 50000;
+select pg_temp.check((select description from transactions where amount = 50000) = '수정', 'old-period txn editable');
 select create_correction_transaction((select id from transactions where amount = 30000), 'income', 5000, '식당 영수증 과다 청구 환불', '2026-12-01 10:00+09');
 select pg_temp.check((select count(*) from transactions where source='correction') = 1, 'correction transaction');
 reset role;

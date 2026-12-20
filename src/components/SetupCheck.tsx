@@ -189,6 +189,16 @@ const UPDATES: Update[] = [
     // 함수는 있는지 직접 물을 수 없어, 틀린 이름으로 불러 "없는 함수" 오류인지만 본다(아무것도 지워지지 않음)
     probe: async () => (await supabase.rpc('delete_org', { p_confirm_name: '' })).error?.code !== 'PGRST202',
   },
+  {
+    file: '20270113000100_remove_fiscal_approval.sql',
+    what: '장부 마감(감사 승인) 기능 삭제',
+    done: '장부 마감(감사 승인) 삭제 완료',
+    // 잠금 검사 함수가 항상 「잠김 없음」이면 적용된 것
+    probe: async () => {
+      const { data, error } = await supabase.rpc('is_date_locked', { p_date: '2000-01-01' })
+      return !error && data === false && (await supabase.rpc('approve_fiscal_close', { p_period_id: '00000000-0000-0000-0000-000000000000' })).error?.code === 'PGRST202'
+    },
+  },
 ]
 
 /** 관리자 홈 화면: 아직 실행하지 않은 업데이트 SQL 안내 (휴대폰에서도 「복사 → 붙여넣기 → Run」 한 번이면 끝) */

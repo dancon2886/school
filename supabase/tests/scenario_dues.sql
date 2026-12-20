@@ -26,7 +26,7 @@ select revise_dues_policy((select id from dues_types where code='condolence'), 2
 select pg_temp.check(generate_dues_assessments((select id from dues_types where code='condolence'), 2027) = (select count(*)::int from members where status='approved' and deleted_at is null), 'assess all approved');
 select pg_temp.check(generate_dues_assessments((select id from dues_types where code='condolence'), 2027) = 0, 'assess is idempotent');
 
--- 거래내역: 입금 2건, 출금 1건, 잔액 없음 1건, 잠긴 기간 1건, 파일 안 중복 1건
+-- 거래내역: 입금 2건, 출금 1건, 잔액 없음 1건, 지난해 1건(잠금 없음), 파일 안 중복 1건
 create temp table r as select import_bank_transactions('kakao.xlsx', '카카오뱅크', 'abc', $j$[
  {"row_no":1,"occurred_at":"2027-01-05T09:00:00+09:00","direction":"income","amount":50000,"counterparty_name":"박보비","balance_after":2000000,"raw":{"a":1}},
  {"row_no":2,"occurred_at":"2027-01-06T09:00:00+09:00","direction":"income","amount":100000,"counterparty_name":"프랭크엄마","balance_after":2100000},
@@ -35,10 +35,9 @@ create temp table r as select import_bank_transactions('kakao.xlsx', '카카오�
  {"row_no":5,"occurred_at":"2026-02-01T09:00:00+09:00","direction":"income","amount":10000,"counterparty_name":"옛날","balance_after":5},
  {"row_no":6,"occurred_at":"2027-01-05T09:00:00+09:00","direction":"income","amount":50000,"counterparty_name":"박보비","balance_after":2000000}
 ]$j$::jsonb) as res;
-select pg_temp.check((select (res->>'inserted')::int = 3 and (res->>'duplicates')::int = 1 and (res->>'errors')::int = 2 from r), 'import counts');
+select pg_temp.check((select (res->>'inserted')::int = 4 and (res->>'duplicates')::int = 1 and (res->>'errors')::int = 1 from r), 'import counts');
 select pg_temp.check((select count(*) from transaction_import_rows where status='error' and error_message like '%잔액%') = 1, 'no-balance row error');
-select pg_temp.check((select count(*) from transaction_import_rows where status='error' and error_message like '%결산%') = 1, 'locked row error');
-select pg_temp.check((select count(*) from transactions where source='csv') = 3, 'csv transactions inserted');
+select pg_temp.check((select count(*) from transactions where source='csv') = 4, 'csv transactions inserted');
 -- 같은 파일 다시 올리면 모두 중복
 select pg_temp.check((import_bank_transactions('kakao.xlsx', '카카오뱅크', 'abc', $j$[
  {"row_no":1,"occurred_at":"2027-01-05T09:00:00+09:00","direction":"income","amount":50000,"counterparty_name":"박보비 ","balance_after":2000000}]$j$::jsonb)->>'duplicates')::int = 1, 're-upload duplicate');
