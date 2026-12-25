@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom'
 import { CouponForm, PlanStatus } from '../components/PlanParts'
-import { FREE_FEATURES, PAID_FEATURES, PLANS, discounted, usePlan, won } from '../lib/plan'
+import { FREE_FEATURES, PAID_FEATURES, PLANS, discounted, usePlan, won, yearlySaving } from '../lib/plan'
 
 /** 요금제 안내: 지금 요금제·사용량, 쿠폰 등록, 요금제 비교 */
 export function PlanPage() {
@@ -35,18 +35,25 @@ export function PlanPage() {
               <p className="plan-price">
                 {paid ? (
                   <>
-                    <span className="plan-price-main display">{won(discounted(p.yearly, percent))}</span>
-                    <span className="muted"> / 1년</span>
-                    {percent ? <> <s className="muted small">{won(p.yearly)}</s></> : null}
+                    <span className="muted">매달 </span>
+                    <span className="plan-price-main display">{won(discounted(p.monthly, percent))}</span>
+                    {percent ? <> <s className="muted small">{won(p.monthly)}</s></> : null}
                   </>
                 ) : <span className="plan-price-main display">0원</span>}
               </p>
-              {paid && (
-                <p className="small muted plan-price-sub">
-                  매달 내면 {won(discounted(p.monthly, percent))}
-                  {percent ? ` (${percent}% 할인 적용)` : ''}
-                </p>
-              )}
+              {paid && (() => {
+                const s = yearlySaving(p)
+                return (
+                  <div className="plan-yearly">
+                    <p>
+                      <b>1년에 한 번 내면 {won(discounted(p.yearly, percent))}</b>{' '}
+                      <s className="muted small">{won(discounted(p.monthly * 12, percent))}</s>
+                    </p>
+                    <p className="small"><span className="plan-save">{s.freeMonths}달 무료</span> 한 달로 치면 {won(discounted(s.perMonth, percent))}</p>
+                    {percent ? <p className="small muted">{percent}% 할인 쿠폰 적용</p> : null}
+                  </div>
+                )
+              })()}
               <ul className="plan-limits">
                 <li>승인 회원 <b>{p.members}명</b>까지</li>
                 <li>사진 <b>{p.photo}</b></li>

@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { StampBoard } from '../components/HomeParts'
 import { LegalLinks } from './LegalPage'
 import { LEGAL } from '../lib/legal'
-import { PLANS, won } from '../lib/plan'
+import { PLANS, won, yearlySaving } from '../lib/plan'
 import { couponKindText, savePendingCoupon } from '../lib/pendingCoupon'
 import { useAuth } from '../lib/auth'
 
@@ -114,18 +114,19 @@ export function IntroPage() {
       <section className="intro-block">
         <h2>요금</h2>
         <table className="intro-price">
-          <thead><tr><th scope="col">요금제</th><th scope="col">회원</th><th scope="col">1년</th></tr></thead>
+          <thead><tr><th scope="col">요금제</th><th scope="col">회원</th><th scope="col">매달</th><th scope="col">1년에 한 번</th></tr></thead>
           <tbody>
             {PLANS.map((p) => (
               <tr key={p.key}>
                 <th scope="row">{p.label}</th>
                 <td>{p.members}명까지</td>
-                <td>{p.yearly ? won(p.yearly) : '0원'}</td>
+                <td>{p.monthly ? won(p.monthly) : '0원'}</td>
+                <td>{p.yearly ? <>{won(p.yearly)} <span className="plan-save">{yearlySaving(p).freeMonths}달 무료</span></> : '0원'}</td>
               </tr>
             ))}
           </tbody>
         </table>
-        <p className="muted small">요금은 회원 한 명이 아니라 모임 하나 기준입니다. 무료 요금제에서도 회원 명부·회비 장부·공지·투표·사진첩을 모두 씁니다. 통장 자동 매칭·월회비 자동 부과·미납 안내·결산 보고서는 유료 요금제 기능입니다.</p>
+        <p className="muted small">요금은 회원 한 명이 아니라 모임 하나 기준입니다. 1년치를 한 번에 내면 2달이 무료입니다. 무료 요금제에서도 회원 명부·회비 장부·공지·투표·사진첩을 모두 씁니다. 통장 자동 매칭·월회비 자동 부과·미납 안내·결산 보고서는 유료 요금제 기능입니다.</p>
       </section>
 
       <section className="intro-end">

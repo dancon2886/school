@@ -31,8 +31,8 @@ export interface PlanInfo {
 /** 서버(plan_limits)와 같은 값 */
 export const PLANS: PlanInfo[] = [
   { key: 'free', label: '무료', monthly: 0, yearly: 0, members: 30, photo: '500MB' },
-  { key: 'basic', label: '기본', monthly: 3900, yearly: 34900, members: 100, photo: '5GB' },
-  { key: 'plus', label: '넉넉', monthly: 6900, yearly: 69000, members: 300, photo: '20GB' },
+  { key: 'basic', label: '기본', monthly: 2900, yearly: 29000, members: 100, photo: '5GB' },
+  { key: 'plus', label: '넉넉', monthly: 5900, yearly: 59000, members: 300, photo: '20GB' },
 ]
 
 export const PLAN_LABEL: Record<PlanKey, string> = { free: '무료', basic: '기본', plus: '넉넉' }
@@ -98,6 +98,12 @@ export function isLockedByPlan(plan: OrgPlan | null): boolean {
 
 export function won(n: number): string {
   return n.toLocaleString('ko-KR') + '원'
+}
+
+/** 1년 결제가 매달 12번보다 얼마나 싼지: 아끼는 금액, 공짜인 달 수, 한 달로 치면 */
+export function yearlySaving(p: PlanInfo): { saved: number; freeMonths: number; perMonth: number } {
+  const saved = p.monthly * 12 - p.yearly
+  return { saved, freeMonths: p.monthly ? Math.floor(saved / p.monthly) : 0, perMonth: Math.floor(p.yearly / 12 / 10) * 10 }
 }
 
 /** 할인 가격: 10원 아래는 버린다 */
