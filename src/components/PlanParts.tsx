@@ -4,10 +4,11 @@ import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
 import { hasPermission } from '../lib/roles'
 import { errorMessage } from '../lib/format'
-import { PLAN_CHANGED, PLAN_LABEL, bytesText, dateText, daysLeft, isLockedByPlan, usePlan, type OrgPlan } from '../lib/plan'
+import { PLAN_CHANGED, PLAN_LABEL, bytesText, dateText, daysLeft, isLockedByPlan, usePlan, type OrgPlan, betaLastDayText } from '../lib/plan'
 
 /** 요금제 상태 한 줄: 「무료 체험 23일 남음」 등 */
 export function planStateText(p: OrgPlan): string {
+  if (p.beta && p.beta_until) return `베타 기간이라 모든 기능 무료 · ${betaLastDayText(p.beta_until)}까지`
   if (p.plan === 'free') {
     if (p.stored_plan !== 'free' && p.plan_until) {
       return `${PLAN_LABEL[p.stored_plan]} 요금제가 ${dateText(p.plan_until)}에 끝나 무료 요금제로 바뀌었습니다. 자료는 그대로 있습니다.`
@@ -18,6 +19,16 @@ export function planStateText(p: OrgPlan): string {
   const left = daysLeft(p.plan_until) ?? 0
   if (p.plan_note === 'trial') return `무료 체험 중 · ${left}일 남음 (${dateText(p.plan_until)}까지)`
   return `${dateText(p.plan_until)}까지 · ${left}일 남음${p.plan_note === 'coupon' ? ' (쿠폰)' : ''}`
+}
+
+/** 베타가 끝나면 어떻게 되는지 */
+function afterBetaText(p: OrgPlan): string {
+  const after = p.after_beta_plan ?? 'free'
+  // 체험·쿠폰이 베타보다 먼저 끝나면 베타 뒤에는 무료
+  const endsFirst = !!p.plan_until && !!p.beta_until && new Date(p.plan_until) <= new Date(p.beta_until)
+  if (after === 'free' || endsFirst) return '베타가 끝나면 무료 요금제(회원 30명)로 바뀝니다. 자료는 그대로입니다.'
+  if (!p.plan_until) return `베타가 끝나도 ${PLAN_LABEL[after]} 요금제가 이어집니다.`
+  return `베타가 끝나도 ${PLAN_LABEL[after]} 요금제가 ${dateText(p.plan_until)}까지 이어집니다${p.plan_note === 'coupon' ? '(쿠폰)' : ''}.`
 }
 
 function Meter({ label, used, max, text }: { label: string; used: number; max: number; text: string }) {
@@ -53,7 +64,13 @@ export function PlanStatus({ plan, compact }: { plan: OrgPlan; compact?: boolean
         <Meter label="사진 저장 공간" used={plan.photo_bytes} max={plan.max_photo_bytes}
                text={`${bytesText(plan.photo_bytes)} / ${bytesText(plan.max_photo_bytes)}`} />
       )}
-      {plan.discount_percent ? (
+      {plan.beta && plan.beta_until && <p className="small muted">{afterBetaText(plan)}</p>}
+      {plan.discount_percent && plan.discount_code === 'BETA' ? (
+        <p className="small plan-discount">
+          베타 모임 혜택: 베타가 끝난 뒤 결제하면 <b>{plan.discount_percent}%</b> 할인
+          {plan.discount_until ? ` (${betaLastDayText(plan.discount_until)}까지)` : ''}
+        </p>
+      ) : plan.discount_percent ? (
         <p className="small plan-discount">
           할인 쿠폰 적용됨: 결제할 때 <b>{plan.discount_percent}%</b> 할인
           {plan.discount_until ? ` (${dateText(plan.discount_until)}까지)` : ' (기간 제한 없음)'}

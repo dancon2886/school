@@ -17,6 +17,38 @@ export interface OrgPlan {
   max_photo_bytes: number
   discount_percent: number | null
   discount_until: string | null
+  /** 20270115(베타) 뒤에만 */
+  discount_code?: 'BETA' | null
+  beta?: boolean
+  beta_until?: string | null
+  after_beta_plan?: PlanKey
+}
+
+/** beta_info(): 로그인 전에도 볼 수 있는 베타 안내 */
+export interface BetaInfo {
+  active: boolean
+  beta_until: string | null
+  last_day: string | null
+  discount_percent: number
+  discount_months: number
+}
+
+let betaCache: Promise<BetaInfo | null> | null = null
+/** 베타 기간 안내(베타 SQL 전이거나 끝났으면 active=false 또는 null) */
+export function useBeta(): BetaInfo | null {
+  const [beta, setBeta] = useState<BetaInfo | null>(null)
+  useEffect(() => {
+    let alive = true
+    betaCache ??= Promise.resolve(supabase.rpc('beta_info')).then(({ data, error }) => (error ? null : (data as BetaInfo)))
+    void betaCache.then((b) => { if (alive) setBeta(b) })
+    return () => { alive = false }
+  }, [])
+  return beta
+}
+
+/** 베타 마지막 날(beta_until 은 「이 시각이 되면 끝」이라 하루 앞) */
+export function betaLastDayText(betaUntil: string): string {
+  return dateText(new Date(new Date(betaUntil).getTime() - 1000).toISOString())
 }
 
 export interface PlanInfo {

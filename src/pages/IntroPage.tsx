@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { StampBoard } from '../components/HomeParts'
 import { LegalLinks } from './LegalPage'
 import { LEGAL } from '../lib/legal'
-import { PLANS, won, yearlySaving } from '../lib/plan'
+import { PLANS, betaLastDayText, useBeta, won, yearlySaving } from '../lib/plan'
 import { couponKindText, savePendingCoupon } from '../lib/pendingCoupon'
 import { useAuth } from '../lib/auth'
 
@@ -37,6 +37,8 @@ export function IntroPage() {
   const { session } = useAuth()
   const [coupon] = useState(() => savePendingCoupon(params))
   const startTo = session ? '/new-org' : '/start'
+  const beta = useBeta()
+  const betaDay = beta?.active && beta.beta_until ? betaLastDayText(beta.beta_until) : null
 
   useEffect(() => {
     document.title = `${LEGAL.serviceName} · 총무 일을 덜어 주는 모임 앱`
@@ -64,7 +66,9 @@ export function IntroPage() {
           회원은 자기 회비와 모임 소식을 휴대폰에서 직접 확인합니다.
         </p>
         <Link to={startTo} className="btn btn-primary intro-cta">우리 모임 만들기</Link>
-        <p className="muted small">회원 30명까지 무료 · 새 모임은 30일 동안 유료 기능까지 무료 체험</p>
+        {betaDay
+          ? <p className="intro-beta"><b>베타 기간 · {betaDay}까지 모든 기능 무료</b><br />지금 만든 모임은 베타가 끝난 뒤 첫 1년 50% 할인</p>
+          : <p className="muted small">회원 30명까지 무료 · 새 모임은 30일 동안 유료 기능까지 무료 체험</p>}
       </section>
 
       <figure className="intro-sample">
@@ -113,6 +117,7 @@ export function IntroPage() {
 
       <section className="intro-block">
         <h2>요금</h2>
+        {betaDay && <p className="intro-beta"><b>{betaDay}까지는 모든 기능이 무료입니다.</b> 아래는 베타가 끝난 뒤의 요금이고, 베타 기간에 만든 모임은 첫 1년 동안 이 금액의 50%만 냅니다.</p>}
         <table className="intro-price">
           <thead><tr><th scope="col">요금제</th><th scope="col">회원</th><th scope="col">매달</th><th scope="col">1년에 한 번</th></tr></thead>
           <tbody>

@@ -1010,6 +1010,11 @@ html.big-text .ms-cell { font-size: 0.8rem; }
 .plan-price { margin: 8px 0 0; }
 .plan-price-main { font-size: 1.5rem; }
 .plan-price-sub { margin: 0; }
+.plan-beta { margin: 0 0 14px; padding: 14px 16px; border-radius: 12px; background: var(--brand); color: #fff; }
+.plan-beta p { margin: 0; }
+.plan-beta p + p { margin-top: 4px; }
+.plan-beta-title { font-weight: 700; color: var(--accent); }
+.intro-beta { margin: 10px 0 0; padding: 10px 12px; border-radius: 10px; background: var(--brand-soft); color: var(--brand-dark); font-size: .95rem; line-height: 1.5; }
 .plan-yearly { margin: 6px 0 0; padding: 8px 10px; border-radius: 8px; background: var(--brand-soft); }
 .plan-yearly p { margin: 0; }
 .plan-yearly p + p { margin-top: 2px; }

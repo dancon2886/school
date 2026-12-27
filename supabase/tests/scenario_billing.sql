@@ -16,6 +16,8 @@ begin if p_cond is not true then raise exception 'FAIL: %', p_label; end if; rai
 grant execute on all functions in schema pg_temp to authenticated, anon;
 create temp table v (k text primary key, id uuid, txt text);
 grant all on v to authenticated, anon;
+-- 요금제 제한을 보려고 베타(모두 넉넉)를 먼저 끈다. 베타는 맨 아래 7)에서 본다
+update billing.settings set beta_until = now() - interval '1 second';
 
 -- 0) 쿠폰이 만들어졌다
 select pg_temp.check((select count(*) from billing.coupons where kind = 'free' and batch = 'friends-2027') = 10, '10 free coupons');
@@ -155,5 +157,40 @@ reset role;
 insert into v (k, txt) select 'free3', code from billing.coupons where batch = 'friends-2027' and used_count = 0 order by code limit 1;
 select pg_temp.login('alice@x.com');
 select pg_temp.check((select public.redeem_coupon(txt) ->> 'message' from v where k = 'free3') like '%기간 제한 없는%', 'operator org needs no free coupon');
+
+-- 7) 베타 기간: 모두 넉넉, 베타 모임은 베타 종료 + 1년까지 50% 할인, 쿠폰 기간은 베타 뒤부터
+reset role;
+update billing.settings set beta_until = now() + interval '30 days';
+update public.orgs set plan_until = now() - interval '1 minute' where id = (select id from v where k = 'D');
+set role anon;
+select pg_temp.check((public.beta_info() ->> 'active')::boolean, 'anon sees beta info');
+reset role;
+insert into auth.users(email, raw_user_meta_data) values ('fay@x.com', '{"name":"페이","privacy_consent":"true","new_org":"true"}');
+select pg_temp.login('fay@x.com');
+insert into v (k, id) values ('E', public.create_org('산악회 E', 'club', '페이', true));
+select pg_temp.check((public.org_plan() ->> 'plan') = 'plus' and (public.org_plan() ->> 'beta')::boolean, 'beta: new org is plus');
+select pg_temp.check((public.org_plan() ->> 'discount_percent')::int = 50 and (public.org_plan() ->> 'discount_code') = 'BETA', 'beta: new org gets 50%');
+select pg_temp.check((public.org_plan() ->> 'discount_until')::timestamptz between now() + interval '30 days' + interval '364 days' and now() + interval '30 days' + interval '367 days', 'beta: discount until beta end + 1 year');
+select pg_temp.check((public.org_plan() ->> 'after_beta_plan') = 'basic', 'beta: after beta falls to stored plan');
+select pg_temp.check(public.get_year_settlement(2026) is not null, 'beta: paid feature works');
+select pg_temp.check((select public.redeem_coupon(txt) ->> 'message' from v where k = 'sale') like '%더 큰 할인%', 'beta: smaller coupon rejected');
+select pg_temp.check((select public.redeem_coupon(txt) ->> 'message' from v where k = 'free3') like '%베타%', 'beta: free coupon redeemed');
+select pg_temp.check((public.org_plan() ->> 'plan_until')::timestamptz between now() + interval '30 days' + interval '364 days' and now() + interval '30 days' + interval '366 days', 'beta: coupon year starts after beta');
+-- 만료된 무료 모임도 베타 중에는 넉넉
+select pg_temp.login('eve@x.com');
+select pg_temp.check((public.org_plan() ->> 'plan') = 'plus' and (public.org_plan() ->> 'after_beta_plan') = 'free', 'beta: expired org is plus during beta');
+select pg_temp.check(public.get_year_settlement(2026) is not null, 'beta: expired org can use paid feature');
+-- 평생 50% 할인은 베타 혜택보다 낫다(덮어쓰지 않음)
+reset role;
+select pg_temp.check(not public._beta_discount_better(50, null), 'forever 50% kept over beta');
+select pg_temp.check(public._beta_discount_better(30, now() + interval '1 year'), '30% replaced by beta');
+-- 베타가 끝나면 원래대로
+update billing.settings set beta_until = now() - interval '1 second';
+select pg_temp.login('eve@x.com');
+select pg_temp.check((public.org_plan() ->> 'plan') = 'free' and not (public.org_plan() ->> 'beta')::boolean, 'after beta: back to free');
+select pg_temp.expect_error($$select public.get_year_settlement(2026)$$, 'after beta: paid feature blocked');
+select pg_temp.login('fay@x.com');
+select pg_temp.check((public.org_plan() ->> 'plan') = 'plus', 'after beta: coupon plan continues');
+select pg_temp.check((public.org_plan() ->> 'discount_percent')::int = 50, 'after beta: beta discount continues');
 reset role;
 select '요금제·쿠폰 시나리오 통과' as result;

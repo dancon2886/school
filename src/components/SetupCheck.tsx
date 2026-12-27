@@ -205,6 +205,12 @@ const UPDATES: Update[] = [
     done: '쿠폰 코드',
     probe: async () => !missingFn((await supabase.rpc('org_plan')).error),
   },
+  {
+    file: '20270115000100_beta_free.sql',
+    what: '베타 기간 무료와 베타 모임 혜택(첫 1년 50% 할인)',
+    done: '베타 마지막 날',
+    probe: async () => !missingFn((await supabase.rpc('beta_info')).error),
+  },
 ]
 
 /** 관리자 홈 화면: 아직 실행하지 않은 업데이트 SQL 안내 (휴대폰에서도 「복사 → 붙여넣기 → Run」 한 번이면 끝) */
