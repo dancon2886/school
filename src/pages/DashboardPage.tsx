@@ -18,6 +18,7 @@ import { useMenuSettings } from '../lib/menuSettings'
 import { currentMonth, currentYear, type DuesType } from '../lib/dues'
 import { notifyNotificationsChanged } from '../lib/notifications'
 import { useDisplay } from '../lib/display'
+import { MenuIcon } from '../components/MenuIcon'
 
 export function DashboardPage() {
   const { member, role } = useAuth()
@@ -184,7 +185,7 @@ export function DashboardPage() {
         <div className="menu-grid">
           {MENU.filter((m) => m.path !== '/').map((m) => (
             <Link key={m.path} to={m.path} className="menu-tile">
-              <span className="menu-tile-icon" aria-hidden>{m.icon}</span>
+              <span className="menu-tile-icon"><MenuIcon path={m.path} size={22} /></span>
               <span>{m.label}</span>
               {m.comingSoon ? <span className="soon-dot">준비 중</span> : isLocked(m.key) && <span className="soon-dot lock-dot">🔒</span>}
             </Link>

@@ -12,6 +12,7 @@ import { useMenuSettings } from '../lib/menuSettings'
 import { EASY_MENU_LABEL, useDisplay } from '../lib/display'
 import { TextSizeButton } from './TextSize'
 import { OrgSwitcher } from './OrgPicker'
+import { MenuIcon } from './MenuIcon'
 
 export function Layout() {
   const { member, role, signOut } = useAuth()
@@ -37,7 +38,7 @@ export function Layout() {
         <nav>
           {MENU.map((m) => (
             <NavLink key={m.path} to={m.path} end={m.path === '/'} className="side-link">
-              <span className="side-icon" aria-hidden>{m.icon}</span>
+              <span className="side-icon"><MenuIcon path={m.path} size={20} /></span>
               {label(m)}
               {m.comingSoon ? <span className="soon-dot">준비 중</span> : isLocked(m.key) && <span className="soon-dot lock-dot">🔒</span>}
             </NavLink>
@@ -45,11 +46,11 @@ export function Layout() {
         </nav>
         <div className="sidebar-footer">
           <NavLink to="/me" className="side-link">
-            <span className="side-icon" aria-hidden>🙂</span>
+            <span className="side-icon"><MenuIcon path="/me" size={20} /></span>
             {member?.name ?? '내 정보'} <RoleBadge role={role} />
           </NavLink>
           <NavLink to="/plan" className="side-link">
-            <span className="side-icon" aria-hidden>💎</span>
+            <span className="side-icon"><MenuIcon path="/plan" size={20} /></span>
             요금제·쿠폰
           </NavLink>
           <TextSizeButton className="btn btn-ghost btn-block" withText />
@@ -66,9 +67,9 @@ export function Layout() {
             {!big && <RoleBadge role={role} />}
             <TextSizeButton />
             <NavLink to="/notifications" className="icon-btn bell-btn" aria-label={unread ? `알림 ${unread}개 안 읽음` : '알림'}>
-              🔔{unread > 0 && <span className="bell-count" aria-hidden>{unread > 99 ? '99+' : unread}</span>}
+              <MenuIcon path="/notifications" size={20} />{unread > 0 && <span className="bell-count" aria-hidden>{unread > 99 ? '99+' : unread}</span>}
             </NavLink>
-            <NavLink to="/me" className="icon-btn" aria-label="내 정보">🙂</NavLink>
+            <NavLink to="/me" className="icon-btn avatar-btn" aria-label="내 정보">{member?.name?.trim().charAt(0) || <MenuIcon path="/me" size={20} />}</NavLink>
           </div>
         </header>
 
@@ -83,13 +84,13 @@ export function Layout() {
           const m = MENU.find((x) => x.path === path)!
           return (
             <NavLink key={path} to={path} end={path === '/'} className="tab">
-              <span className="tab-icon" aria-hidden>{m.icon}</span>
+              <span className="tab-icon"><MenuIcon path={m.path} /></span>
               <span className="tab-label">{label(m)}</span>
             </NavLink>
           )
         })}
         <NavLink to="/menu" className="tab">
-          <span className="tab-icon" aria-hidden>☰</span>
+          <span className="tab-icon"><MenuIcon path="/menu" /></span>
           <span className="tab-label">전체</span>
         </NavLink>
       </nav>
