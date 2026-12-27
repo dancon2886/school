@@ -42,6 +42,8 @@ export default defineConfig(({ mode }) => {
         workbox: {
           navigateFallback: '/index.html',
           globPatterns: ['**/*.{js,css,html,svg,png,ico,webmanifest}'],
+          // 업데이트 SQL(관리자 안내용)은 회원 휴대폰에 미리 받아 두지 않는다. 필요할 때만 불러온다
+          globIgnores: ['**/node_modules/**/*', 'assets/20[0-9][0-9]*_*.js'],
         },
       }),
     ],

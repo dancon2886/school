@@ -688,7 +688,7 @@ https://school.dancon2886.workers.dev/intro?coupon=FREE-XXXX-XXXX
 
 ```bash
 npm install
-npm run dev                  # http://localhost:5173 (Supabase 연결값 기본 내장, .env.local 로 덮어쓰기 가능)
+npm run dev                  # http://localhost:5173 (.env.development.local 에 시험용 Supabase 값이 있어야 열림. 운영 DB 에는 연결되지 않음)
 npm run build                # 타입 검사 + 프로덕션 빌드(dist/)
 ```
 
@@ -716,7 +716,7 @@ scripts/      아이콘 생성, 마이그레이션 묶기
 
 1. `supabase/migrations/`에 새 파일(`YYYYMMDDHHMMSS_설명.sql`)을 추가합니다. 기존 파일은 이미 운영 DB에 적용되었으므로 고치지 않습니다.
 2. 운영 DB에는 **새 파일만** SQL Editor로 실행합니다. (Supabase CLI를 쓴다면 `supabase db push`)
-3. `npm run db:bundle`로 `setup.sql`을 다시 만들어 함께 커밋합니다(새로 설치하는 사람용).
+3. `npm run db:bundle`로 `setup.sql`을 다시 만들어 함께 커밋합니다(새로 설치하는 사람용). `src/components/SetupCheck.tsx`의 목록에도 추가하면 관리자 홈의 노란 상자가 새 파일을 안내합니다(SQL 내용은 빌드할 때 앱에 자동으로 들어갑니다). **이 SQL 파일은 사이트에서 누구나 볼 수 있으니** 회원 정보, 쿠폰 번호, 비밀 값을 적지 않습니다.
 4. **여러 모임 규칙**: 새 마이그레이션 파일의 끝에는 반드시 `select public._apply_tenant_rules();`를 넣습니다.
    - 새 표에 `org_id`와 모임 격리 정책(RLS)이 붙고, 새 보안 정의자 함수의 소유자가 `app_definer`로 바뀌어 함수 안에서도 RLS가 적용됩니다.
    - 요금제 유료 기능: `send_dues_reminders`·`get_year_settlement`는 `_paid_…` 원래 함수 앞에 요금제 확인을 붙인 감싸기 함수입니다. 이 둘을 고칠 때는 `_paid_…` 쪽을 고치세요. 새 유료 기능은 `perform public._require_paid('기능 이름');`을 함수 처음에 넣습니다.
